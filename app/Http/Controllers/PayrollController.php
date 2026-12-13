@@ -25,15 +25,36 @@ class PayrollController extends Controller
             $specialist->advance = 0;
 
             if ($specialist->salary_type === 'per_session') {
-                $sessionsCount = TherapySession::where('specialist_name', 'like', "%{$specialist->name}%")
+                $sessionsCount = TherapySession::where('specialist_name', $specialist->name)
                     ->whereMonth('session_date', $currentMonth)
                     ->whereYear('session_date', $currentYear)
                     ->count();
-                $specialist->calculated_salary = $sessionsCount * $specialist->session_rate;
-                $specialist->notes = "($sessionsCount جلسة × {$specialist->session_rate})";
+                if ($sessionsCount === 0) {
+                    $sessionsCount = \App\Models\SessionSchedule::where(function ($q) use ($specialist) {
+                        $q->where('specialist_id', $specialist->id)->orWhere('specialist_name', $specialist->name);
+                    })
+                        ->whereMonth('session_date', $currentMonth)
+                        ->whereYear('session_date', $currentYear)
+                        ->where(function ($q) {
+                            $q->where('attendance_status', 'attended')->orWhere('status', 'completed');
+                        })
+                        ->count();
+                }
+                $rate = (float) ($specialist->payout_rate ?? $specialist->session_rate);
+                $specialist->calculated_salary = $sessionsCount * $rate;
+                $specialist->notes = "({$sessionsCount} جلسة × {$rate})";
+            } elseif ($specialist->salary_type === 'percentage') {
+                $paidRev = \App\Models\Invoice::where('specialist_id', $specialist->id)
+                    ->whereMonth('invoice_date', $currentMonth)
+                    ->whereYear('invoice_date', $currentYear)
+                    ->sum('paid_amount');
+                $pct = (float) ($specialist->payout_rate ?? 50);
+                $specialist->calculated_salary = round(($paidRev * $pct) / 100, 2);
+                $specialist->notes = "نسبة {$pct}% من تحصيل {$paidRev}";
             } else {
-                $specialist->calculated_salary = $specialist->session_rate;
-                $specialist->notes = "راتب شهري / ثابت";
+                $monthly = (float) ($specialist->monthly_salary ?? $specialist->session_rate);
+                $specialist->calculated_salary = $monthly;
+                $specialist->notes = "راتب شهري ثابت";
             }
         }
         
@@ -61,12 +82,24 @@ class PayrollController extends Controller
         ]);
 
         $count = 0;
-        
+        $skipped = 0;
+        $now = Carbon::now();
+
         if ($request->has('payroll')) {
             foreach ($request->payroll as $specialistId => $data) {
                 $specialist = Specialist::find($specialistId);
                 if (!$specialist) continue;
 
+                $statement = "مرتبات أخصائيين - " . $specialist->name;
+                $alreadyPaid = Expense::where('statement', $statement)
+                    ->whereMonth('expense_date', $now->month)
+                    ->whereYear('expense_date', $now->year)
+                    ->exists();
+                if ($alreadyPaid) {
+                    $skipped++;
+                    continue;
+                }
+
                 $base = floatval($data['base_salary']);
                 $bonus = floatval($data['bonus'] ?? 0);
                 $advance = floatval($data['advance'] ?? 0);
@@ -78,21 +111,31 @@ class PayrollController extends Controller
                     if ($advance > 0) $notes .= " | سلفة/خصم: $advance";
 
                     Expense::create([
-                        'amount' => $net,
-                        'statement' => "مرتبات أخصائيين - " . $specialist->name,
-                        'expense_date' => Carbon::now()->format('Y-m-d'),
-                        'notes' => $notes,
+                        'amount'       => $net,
+                        'statement'    => $statement,
+                        'expense_date' => $now->format('Y-m-d'),
+                        'notes'        => $notes,
                     ]);
                     $count++;
                 }
             }
         }
-        
+
         if ($request->has('employees_payroll')) {
             foreach ($request->employees_payroll as $employeeId => $data) {
                 $employee = \App\Models\Employee::find($employeeId);
                 if (!$employee) continue;
 
+                $statement = "مرتبات موظفين - " . $employee->name;
+                $alreadyPaid = Expense::where('statement', $statement)
+                    ->whereMonth('expense_date', $now->month)
+                    ->whereYear('expense_date', $now->year)
+                    ->exists();
+                if ($alreadyPaid) {
+                    $skipped++;
+                    continue;
+                }
+
                 $base = floatval($data['base_salary']);
                 $bonus = floatval($data['bonus'] ?? 0);
                 $advance = floatval($data['advance'] ?? 0);
@@ -104,16 +147,20 @@ class PayrollController extends Controller
                     if ($advance > 0) $notes .= " | سلفة/خصم: $advance";
 
                     Expense::create([
-                        'amount' => $net,
-                        'statement' => "مرتبات موظفين - " . $employee->name,
-                        'expense_date' => Carbon::now()->format('Y-m-d'),
-                        'notes' => $notes,
+                        'amount'       => $net,
+                        'statement'    => $statement,
+                        'expense_date' => $now->format('Y-m-d'),
+                        'notes'        => $notes,
                     ]);
                     $count++;
                 }
             }
         }
 
-        return redirect()->route('expenses.index')->with('success', "تم صرف المرتبات بنجاح لـ $count شخص، وتم إدراجها في المصروفات تلقائياً.");
+        $msg = "تم صرف المرتبات بنجاح لـ $count شخص، وتم إدراجها في المصروفات تلقائياً.";
+        if ($skipped > 0) {
+            $msg .= " (تم تخطي $skipped شخص لأن مرتبهم لهذا الشهر تم صرفه مسبقاً).";
+        }
+        return redirect()->route('expenses.index')->with('success', $msg);
     }
 }

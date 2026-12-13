@@ -37,12 +37,61 @@ class AttendanceController extends Controller
             return redirect()->route('attendance.scanner')->with('success', "البطل ({$child->name}) مسجل حضوره بالفعل مسبقاً.");
         }
 
-        // Mark as attended
-        $session->update([
-            'attendance_status' => 'attended',
-        ]);
+        $this->markSessionAttendedSynced($session);
 
         return redirect()->route('attendance.scanner')->with('success', "تم تسجيل حضور البطل ({$child->name}) بنجاح لجلسة ({$session->session_title}).");
+    }
+
+    /**
+     * Unified attendance marking: marks completed, deducts prepaid session once, updates waitlist & screen.
+     */
+    private function markSessionAttendedSynced(SessionSchedule $session): void
+    {
+        $update = [
+            'attendance_status' => 'attended',
+            'status'            => 'completed',
+        ];
+
+        if (!$session->invoice_consumed) {
+            $invoiceToConsume = null;
+            if ($session->invoice_id) {
+                $linked = \App\Models\Invoice::find($session->invoice_id);
+                if ($linked && $linked->payment_status !== 'refunded' && $linked->consumed_sessions < $linked->sessions_count) {
+                    $invoiceToConsume = $linked;
+                }
+            }
+            if (!$invoiceToConsume) {
+                $invoiceToConsume = \App\Models\Invoice::where('child_id', $session->child_id)
+                    ->where('payment_status', '!=', 'refunded')
+                    ->whereRaw('consumed_sessions < sessions_count')
+                    ->when($session->specialist_id, fn ($q) => $q->where('specialist_id', $session->specialist_id))
+                    ->latest('id')
+                    ->first();
+            }
+            if ($invoiceToConsume) {
+                $invoiceToConsume->increment('consumed_sessions');
+                $update['invoice_id'] = $invoiceToConsume->id;
+                $update['invoice_consumed'] = true;
+            }
+        }
+
+        $session->update($update);
+
+        $waitlist = \App\Models\Waitlist::where('child_id', $session->child_id)
+            ->where('specialist_id', $session->specialist_id)
+            ->where('status', 'waiting')
+            ->whereDate('created_at', today())
+            ->first();
+
+        if ($waitlist) {
+            $waitlist->update(['status' => 'scheduled']);
+            \Illuminate\Support\Facades\Cache::put('center_screen_notification', [
+                'timestamp'       => time(),
+                'type'            => 'call',
+                'child_name'      => $session->child->name ?? '',
+                'specialist_name' => $session->specialist_name ?? '',
+            ], now()->addMinutes(5));
+        }
     }
 
     // الشاشة الثابتة التي تعرض الـ QR في الاستقبال
@@ -114,10 +163,8 @@ class AttendanceController extends Controller
             ]);
         }
 
-        // 5. Mark attended
-        $session->update([
-            'attendance_status' => 'attended',
-        ]);
+        // 5. Mark attended (synced with package balance & waitlist)
+        $this->markSessionAttendedSynced($session);
 
         return view('attendance.checkin_result', [
             'success' => true,

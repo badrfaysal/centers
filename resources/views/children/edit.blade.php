@@ -28,19 +28,14 @@
 }">
 
     <!-- الترويسة وأزرار التنقل -->
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div class="flex items-center gap-3">
-            <div class="w-11 h-11 rounded-2xl flex items-center justify-center text-white text-xl shadow-lg" style="background-color: #0d9488;">
-                <i class="fa-solid fa-user-pen"></i>
-            </div>
-            <div>
-                <h2 class="text-2xl font-black text-slate-800">تعديل ملف الطفل: {{ $child->name }}</h2>
-                <p class="text-xs text-slate-500 font-semibold mt-0.5">تحديث البيانات الشخصية، الطبية، التشخيصات المستقلة، والمتابعات</p>
-            </div>
+    <div class="tk-head">
+        <div>
+            <h1>تعديل ملف الطفل: {{ $child->name }}</h1>
+            <p>تحديث البيانات الشخصية، الطبية، التشخيصات المستقلة، والمتابعات</p>
         </div>
 
-        <a href="{{ route('children.index') }}" class="px-4 py-2.5 bg-white border border-slate-200 rounded-2xl text-xs font-bold text-slate-700 hover:bg-slate-50 transition shadow-xs flex items-center gap-2">
-            <i class="fa-solid fa-arrow-right text-slate-400"></i>
+        <a href="{{ route('children.index') }}" class="tk-btn white">
+            <i class="fa-solid fa-arrow-right text-xs"></i>
             <span>العودة لقائمة الأطفال</span>
         </a>
     </div>

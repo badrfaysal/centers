@@ -59,6 +59,11 @@ class BookingController extends Controller
      */
     public function approve(Request $request, ConsultationBooking $booking)
     {
+        if (in_array($booking->status, ['confirmed', 'completed'], true)) {
+            return redirect()->route('bookings.index')
+                ->with('error', "طلب الحجز ({$booking->booking_code}) تم اعتماده مسبقاً.");
+        }
+
         $validated = $request->validate([
             'scheduled_at'    => 'required|date',
             'specialist_name' => 'required|string|max:100',
@@ -68,6 +73,34 @@ class BookingController extends Controller
             'admin_notes'     => 'nullable|string|max:1000',
         ]);
 
+        $scheduledAt = \Carbon\Carbon::parse($validated['scheduled_at']);
+        $dateStr = $scheduledAt->format('Y-m-d');
+        $startStr = $scheduledAt->format('H:i:s');
+        $endStr = $scheduledAt->copy()->addMinutes(45)->format('H:i:s');
+
+        // Conflict checks for room and specialist
+        $roomBusy = \App\Models\SessionSchedule::whereDate('session_date', $dateStr)
+            ->where('status', '!=', 'cancelled')
+            ->where('room_name', $validated['room'])
+            ->where('start_time', '<', $endStr)
+            ->whereRaw("COALESCE(end_time, ADDTIME(start_time, '00:45:00')) > ?", [$startStr])
+            ->exists();
+
+        if ($roomBusy) {
+            return redirect()->back()->with('error', "الغرفة ({$validated['room']}) مشغولة في هذا الموعد، يرجى اختيار غرفة أو وقت آخر.")->withInput();
+        }
+
+        $specBusy = \App\Models\SessionSchedule::whereDate('session_date', $dateStr)
+            ->where('status', '!=', 'cancelled')
+            ->where('specialist_name', $validated['specialist_name'])
+            ->where('start_time', '<', $endStr)
+            ->whereRaw("COALESCE(end_time, ADDTIME(start_time, '00:45:00')) > ?", [$startStr])
+            ->exists();
+
+        if ($specBusy) {
+            return redirect()->back()->with('error', "الأخصائي ({$validated['specialist_name']}) لديه جلسة أخرى في هذا التوقيت.")->withInput();
+        }
+
         $booking->update([
             'scheduled_at'    => $validated['scheduled_at'],
             'specialist_name' => $validated['specialist_name'],
@@ -76,43 +109,84 @@ class BookingController extends Controller
             'payment_status'  => $validated['payment_status'],
             'admin_notes'     => $validated['admin_notes'] ?? null,
             'status'          => 'confirmed',
-            'confirmed_by'    => 'إدارة المركز العامة',
+            'confirmed_by'    => auth()->user()->name ?? 'إدارة المركز العامة',
             'confirmed_at'    => now(),
         ]);
 
         $child = $booking->child;
         if (!$child) {
+            $estYears = 4;
+            if (preg_match('/(\d+)/', (string) ($booking->child_age ?? ''), $m)) {
+                $estYears = max(1, min(18, (int) $m[1]));
+            }
             $child = \App\Models\Child::create([
-                'name' => $booking->child_name,
-                'parent_name' => $booking->parent_name,
-                'phone' => $booking->phone,
-                'code' => \App\Models\Child::generateNextCode(),
-                'status' => 'active',
-                'main_specialist' => $validated['specialist_name'],
-                'birth_date' => now()->format('Y-m-d'),
-                'initial_diagnosis' => 'قيد التقييم (تلقائي من الحجز)',
+                'name'              => $booking->child_name,
+                'parent_name'       => $booking->parent_name,
+                'phone'             => $booking->phone,
+                'code'              => \App\Models\Child::generateNextCode(),
+                'status'            => 'active',
+                'main_specialist'   => $validated['specialist_name'],
+                'birth_date'        => now()->subYears($estYears)->format('Y-m-d'),
+                'diagnosis_category'=> $booking->service ?: 'تشخيص أو تقييم أولي آخر',
+                'initial_diagnosis' => json_encode(['قيد التقييم (تلقائي من الحجز)'], JSON_UNESCAPED_UNICODE),
             ]);
             $booking->update(['child_id' => $child->id]);
         }
 
-        $specialist = \App\Models\Specialist::where('name', $validated['specialist_name'])->first();
-        $scheduledAt = \Carbon\Carbon::parse($validated['scheduled_at']);
+        $specialist = Specialist::where('name', $validated['specialist_name'])->first();
+        $days = ['Saturday' => 'السبت', 'Sunday' => 'الأحد', 'Monday' => 'الإثنين', 'Tuesday' => 'الثلاثاء', 'Wednesday' => 'الأربعاء', 'Thursday' => 'الخميس', 'Friday' => 'الجمعة'];
+
+        $invoiceId = null;
+        if ($specialist && (float) $validated['session_price'] > 0 && in_array($validated['payment_status'], ['paid', 'deposit'], true)) {
+            $price = (float) $validated['session_price'];
+            $paid = $validated['payment_status'] === 'paid' ? $price : round($price / 2, 2);
+            $rem = max(0, $price - $paid);
+            $inv = \App\Models\Invoice::create([
+                'invoice_number'      => \App\Models\Invoice::generateNextInvoiceNumber(),
+                'child_id'            => $child->id,
+                'specialist_id'       => $specialist->id,
+                'child_name'          => $child->name,
+                'specialist_name'     => $specialist->name,
+                'parent_name'         => $child->parent_name,
+                'session_price'       => $price,
+                'sessions_count'      => 1,
+                'consumed_sessions'   => 0,
+                'total_amount'        => $price,
+                'discount_amount'     => 0,
+                'discount_percentage' => 0,
+                'net_amount'          => $price,
+                'paid_amount'         => $paid,
+                'remaining_amount'    => $rem,
+                'payment_method'      => 'cash',
+                'payment_status'      => $rem <= 0 ? 'paid' : 'partial',
+                'notes'               => "فاتورة حجز تقييم أولي ({$booking->booking_code})",
+                'invoice_date'        => now()->toDateString(),
+            ]);
+            $invoiceId = $inv->id;
+        }
 
         \App\Models\SessionSchedule::create([
-            'child_id' => $child->id,
-            'specialist_id' => $specialist ? $specialist->id : null,
+            'child_id'        => $child->id,
+            'specialist_id'   => $specialist ? $specialist->id : null,
+            'invoice_id'      => $invoiceId,
             'specialist_name' => $validated['specialist_name'],
-            'session_title' => $booking->service ?? 'جلسة تقييم أولي',
-            'session_date' => $scheduledAt->format('Y-m-d'),
-            'start_time' => $scheduledAt->format('H:i:s'),
-            'end_time' => $scheduledAt->copy()->addMinutes(45)->format('H:i:s'),
-            'room_name' => $validated['room'],
-            'status' => 'scheduled',
-            'notes' => 'جلسة تقييم ناتجة عن طلب حجز إلكتروني.',
+            'session_title'   => $booking->service ?? 'جلسة تقييم أولي',
+            'session_date'    => $dateStr,
+            'start_time'      => $startStr,
+            'end_time'        => $endStr,
+            'day_of_week'     => $days[$scheduledAt->format('l')] ?? $scheduledAt->format('l'),
+            'room_name'       => $validated['room'],
+            'status'          => 'scheduled',
+            'notes'           => 'جلسة تقييم ناتجة عن طلب حجز إلكتروني.',
         ]);
 
+        // Acknowledge booking alert automatically
+        $acked = \Illuminate\Support\Facades\Cache::get('acked_booking_alerts', []);
+        $acked[] = 'booking_' . $booking->id;
+        \Illuminate\Support\Facades\Cache::put('acked_booking_alerts', array_slice(array_unique($acked), -200), now()->addHours(48));
+
         return redirect()->route('bookings.index')
-            ->with('success', "تمت الموافقة على طلب الحجز للبطل ({$booking->child_name}) وتحديد الموعد بسعر ({$booking->session_price} ج.م)! سيظهر فوراً لولي الأمر في حسابه وبوابته.");
+            ->with('success', "تمت الموافقة على طلب الحجز للبطل ({$booking->child_name}) وتحديد الموعد بسعر ({$booking->session_price} ج.م) وتسجيله في الكالندر!");
     }
 
     /**

@@ -8,96 +8,54 @@
 }">
 
     <!-- ==================== الترويسة والأزرار الإحصائية ==================== -->
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+    <div class="tk-head">
         <div>
-            <div class="flex items-center gap-2.5">
-                <div class="w-10 h-10 rounded-2xl flex items-center justify-center text-white text-lg shadow-md" style="background-color: #0d9488;">
-                    <i class="fa-solid fa-user-doctor"></i>
-                </div>
-                <div>
-                    <h2 class="text-2xl font-black text-slate-800">بوابة الأخصائيين والتواصل مع أولياء الأمور</h2>
-                    <p class="text-xs text-slate-500 font-semibold mt-0.5">تسجيل الجلسات، الرد على تعليقات الفيديوهات، ومتابعة رسائل واستفسارات الأهل</p>
-                </div>
-            </div>
+            <h1>بوابة الأخصائيين والتواصل مع أولياء الأمور</h1>
+            <p>تسجيل الجلسات، الرد على تعليقات الفيديوهات، ومتابعة رسائل واستفسارات الأهل</p>
         </div>
 
-        <div class="flex items-center gap-3">
-            <a href="{{ route('doctor.timetable') }}" class="px-4 py-2.5 bg-amber-50 text-amber-800 hover:bg-amber-100 rounded-2xl text-xs font-bold transition flex items-center gap-2 border border-amber-200 shadow-2xs">
-                <i class="fa-solid fa-calendar-days text-amber-600"></i>
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="{{ route('doctor.timetable') }}" class="tk-btn white">
+                <i class="fa-solid fa-calendar-days text-xs"></i>
                 <span>جدول ومواعيد الأخصائي</span>
             </a>
 
-            <a href="{{ route('doctor.sessions.create') }}" class="px-5 py-2.5 rounded-2xl text-white font-extrabold text-xs shadow-lg hover:opacity-95 active:scale-95 transition flex items-center gap-2" style="background-color: #0d9488;">
-                <i class="fa-solid fa-notes-medical text-sm"></i>
-                <span>تسجيل جلسة جديدة</span>
+            <a href="{{ route('doctor.sessions.create') }}" class="tk-btn sun">
+                + تسجيل جلسة جديدة
             </a>
         </div>
     </div>
 
     <!-- رسائل النجاح إن وجدت -->
     @if(session('success'))
-    <div class="bg-emerald-50 border border-emerald-200 text-emerald-800 p-4 rounded-2xl text-xs font-bold flex items-center gap-3 animate-in fade-in">
-        <i class="fa-solid fa-circle-check text-emerald-600 text-lg"></i>
+    <div class="bg-[#D5F7EA] text-[#075A41] px-5 py-3.5 rounded-2xl text-sm font-bold flex items-center gap-3">
+        <i class="fa-solid fa-circle-check text-lg"></i>
         <span>{{ session('success') }}</span>
     </div>
     @endif
 
     <!-- بطاقات المؤشرات الإحصائية للأخصائي -->
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-5">
-        
-        <!-- 1. إجمالي الجلسات الموثقة -->
-        <div class="bg-white rounded-3xl p-5 border border-slate-100 shadow-sm flex items-center justify-between">
-            <div class="space-y-1">
-                <span class="text-[11px] font-extrabold text-slate-400 uppercase">الجلسات الموثقة:</span>
-                <h3 class="text-2xl font-black text-slate-800">{{ $totalSessionsCount }} <span class="text-xs text-slate-400 font-normal">جلسة</span></h3>
-                <p class="text-[10px] text-teal-600 font-bold">مع تقارير مفصلة</p>
-            </div>
-            <div class="w-12 h-12 rounded-2xl bg-teal-50 text-teal-600 flex items-center justify-center text-xl">
-                <i class="fa-solid fa-calendar-check"></i>
-            </div>
-        </div>
-
-        <!-- 2. رسائل الأهل بانتظار الرد -->
-        <div class="bg-white rounded-3xl p-5 border border-slate-100 shadow-sm flex items-center justify-between">
-            <div class="space-y-1">
-                <span class="text-[11px] font-extrabold text-slate-400 uppercase">رسائل بانتظار ردك:</span>
-                <h3 class="text-2xl font-black text-rose-600">{{ $pendingMessagesCount }} <span class="text-xs text-slate-400 font-normal">رسالة</span></h3>
-                <p class="text-[10px] text-rose-500 font-bold">استفسارات أولياء الأمور </p>
-            </div>
-            <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center text-xl">
-                <i class="fa-solid fa-envelope-open-text"></i>
-            </div>
-        </div>
-
-        <!-- 3. تعليقات الفيديوهات -->
-        <div class="bg-white rounded-3xl p-5 border border-slate-100 shadow-sm flex items-center justify-between">
-            <div class="space-y-1">
-                <span class="text-[11px] font-extrabold text-slate-400 uppercase">تعليقات الفيديوهات:</span>
-                <h3 class="text-2xl font-black text-purple-700">{{ $totalCommentsCount }} <span class="text-xs text-slate-400 font-normal">تعليق</span></h3>
-                <p class="text-[10px] text-purple-600 font-bold">تفاعل أولياء الأمور </p>
-            </div>
-            <div class="w-12 h-12 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center text-xl">
-                <i class="fa-solid fa-comments"></i>
-            </div>
-        </div>
-
+    <div class="tk-stats">
+        <div class="tk-stat">الجلسات الموثقة<b>{{ $totalSessionsCount }}</b></div>
+        <div class="tk-stat">رسائل بانتظار ردك<b>{{ $pendingMessagesCount }}</b></div>
+        <div class="tk-stat">تعليقات الفيديوهات<b>{{ $totalCommentsCount }}</b></div>
     </div>
 
     <!-- ==================== شريط التبويبات الرئيسي ==================== -->
-    <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-1 text-xs sm:text-sm font-bold">
-        
+    <div class="flex flex-wrap items-center gap-2 text-sm font-bold">
+
         <!-- تبويب 1: سجل الجلسات -->
-        <button type="button" @click="activeTab = 'sessions'" :class="activeTab === 'sessions' ? 'border-b-2 font-black pb-3 text-slate-900' : 'text-slate-400 hover:text-slate-600 pb-3'" :style="activeTab === 'sessions' ? 'border-color: #0d9488; color: #0d9488;' : ''" class="px-3.5 transition flex items-center gap-2">
-            <i class="fa-solid fa-calendar-check"></i>
+        <button type="button" @click="activeTab = 'sessions'" :class="activeTab === 'sessions' ? '' : 'soft'" class="tk-btn sm">
+            <i class="fa-solid fa-calendar-check text-xs"></i>
             <span>سجل وتقارير الجلسات</span>
-            <span class="px-1.5 py-0.5 text-[10px] rounded-full bg-slate-100 text-slate-700 font-black">{{ $groupedChildren->total() }}</span>
+            <span class="px-2 py-0.5 text-[11px] rounded-full bg-white text-[#3C1F94] font-extrabold">{{ $groupedChildren->total() }}</span>
         </button>
 
         <!-- تبويب 2: تعليقات الفيديوهات -->
-        <button type="button" @click="activeTab = 'comments'" :class="activeTab === 'comments' ? 'border-b-2 font-black pb-3 text-slate-900' : 'text-slate-400 hover:text-slate-600 pb-3'" :style="activeTab === 'comments' ? 'border-color: #0d9488; color: #0d9488;' : ''" class="px-3.5 transition flex items-center gap-2">
-            <i class="fa-solid fa-video text-purple-600"></i>
-            <span>تعليقات أولياء الأمور على الفيديوهات</span>
-            <span class="px-1.5 py-0.5 text-[10px] rounded-full bg-purple-100 text-purple-800 font-black">{{ $videoComments->count() }}</span>
+        <button type="button" @click="activeTab = 'comments'" :class="activeTab === 'comments' ? '' : 'soft'" class="tk-btn sm">
+            <i class="fa-solid fa-video text-xs"></i>
+            <span>تعليقات الفيديوهات</span>
+            <span class="px-2 py-0.5 text-[11px] rounded-full bg-white text-[#3C1F94] font-extrabold">{{ $videoComments->count() }}</span>
         </button>
 
         <!-- تبويب 3: رسائل واستفسارات الأهل -->
@@ -235,8 +193,8 @@
             @php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); if ($__empty_1): @endphp
             <div class="py-12 text-center text-slate-400 text-xs bg-white rounded-3xl border border-slate-100 p-8">
                 <i class="fa-solid fa-notes-medical text-3xl mb-2 text-slate-300"></i>
-                <p class="font-bold">لا يوجد أطفال أو جلسات لعرضها ض#f� معا٪ير البحث.</p>
-                <a href="{{ route('doctor.sessions.create') }}" class="mt-3 inline-block font-extrabold hover:underline" style="color: #0d9488;">+ تسجیل جلسة جديدة</a>
+                <p class="font-bold">لا يوجد أطفال أو جلسات لعرضها ضمن معايير البحث.</p>
+                <a href="{{ route('doctor.sessions.create') }}" class="mt-3 inline-block font-extrabold hover:underline" style="color: #0d9488;">+ تسجيل جلسة جديدة</a>
             </div>
             @endif
         </div>
@@ -244,7 +202,7 @@
         <div class="p-4 bg-white rounded-2xl border border-slate-100 mt-6">
             {{ $groupedChildren->links() }}
 
-        </div>/div>
+        </div>
     </div>
 
     <!-- ==================== تبويب 2: تعليقات أولياء الأمور على الفيديوهات ==================== -->

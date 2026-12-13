@@ -79,11 +79,12 @@ class AdminParentNoteController extends Controller
         ]);
 
         $message->update([
-            'doctor_reply' => $validated['admin_reply'],
-            'replied_by'   => $validated['replied_by'],
-            'admin_notes'  => $validated['admin_notes'] ?? null,
-            'replied_at'   => now(),
-            'status'       => 'resolved',
+            'doctor_reply'    => $validated['admin_reply'],
+            'replied_by'      => $validated['replied_by'],
+            'admin_notes'     => $validated['admin_notes'] ?? null,
+            'replied_at'      => now(),
+            'acknowledged_at' => now(),
+            'status'          => 'resolved',
         ]);
 
         return redirect()->back()

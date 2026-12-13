@@ -9,55 +9,83 @@ use App\Models\Specialist;
 use App\Models\Invoice;
 use App\Models\ParentMessage;
 use App\Models\TherapySession;
+use App\Models\ConsultationBooking;
+use App\Models\Homework;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Carbon\Carbon;
 
 class DashboardController extends Controller
 {
     /**
+     * Format an Egyptian/international phone number for wa.me links safely.
+     */
+    public static function formatWaPhone(?string $phone): string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $phone);
+        if ($digits === '') {
+            return '';
+        }
+        if (str_starts_with($digits, '00')) {
+            return substr($digits, 2);
+        }
+        if (str_starts_with($digits, '01') && strlen($digits) === 11) {
+            return '2' . $digits;
+        }
+        return $digits;
+    }
+
+    /**
      * Display the main Speech & Rehabilitation Center Dashboard.
      */
     public function index()
     {
-        $user = \Illuminate\Support\Facades\Auth::user();
+        $user = Auth::user();
         if ($user && $user->role === 'parent') {
             return redirect()->route('parent.portal');
         } elseif ($user && $user->role === 'specialist') {
             return redirect()->route('doctor.portal');
+        } elseif ($user && $user->role === 'viewer') {
+            return redirect()->route('reports.index');
         }
 
         $today = Carbon::today();
         $nowTime = Carbon::now()->format('H:i:s');
 
-        // 1. إحصائيات ومؤشرات الأداء السريعة (KPIs)
-        $todaySchedules = SessionSchedule::whereDate('session_date', $today)->get();
-        
+        // 1. إحصائيات ومؤشرات الأداء السريعة (بدون ازدواجية احتساب)
+        $todaySchedules = SessionSchedule::with(['child', 'specialist'])->whereDate('session_date', $today)->get();
+
         $today_sessions_total = $todaySchedules->count();
-        $today_sessions_done = $todaySchedules->where('status', 'completed')->count() + $todaySchedules->where('attendance_status', 'attended')->where('status', '!=', 'completed')->count();
-        
-        $today_sessions_active = $todaySchedules->filter(function($s) use ($nowTime) {
-            return $s->status == 'scheduled' && $s->start_time <= $nowTime && ($s->end_time >= $nowTime || !$s->end_time);
+        $today_sessions_done = $todaySchedules->filter(function ($s) {
+            return $s->status === 'completed' || $s->attendance_status === 'attended';
         })->count();
 
-        $today_sessions_pending = $todaySchedules->filter(function($s) use ($nowTime) {
-            return $s->status == 'scheduled' && $s->start_time > $nowTime;
+        $today_sessions_active = $todaySchedules->filter(function ($s) use ($nowTime) {
+            return $s->status === 'scheduled' && $s->attendance_status === 'pending' && $s->start_time <= $nowTime && ($s->end_time >= $nowTime || !$s->end_time);
         })->count();
 
-        $today_sessions_absent = $todaySchedules->where('attendance_status', 'absent')->count() + $todaySchedules->where('status', 'cancelled')->count();
+        $today_sessions_pending = $todaySchedules->filter(function ($s) use ($nowTime) {
+            return $s->status === 'scheduled' && $s->attendance_status === 'pending' && $s->start_time > $nowTime;
+        })->count();
+
+        $today_sessions_absent = $todaySchedules->filter(function ($s) {
+            return $s->status === 'cancelled' || $s->attendance_status === 'absent';
+        })->count();
 
         $active_children_count = Child::where('status', 'active')->count();
         $new_children_month = Child::whereMonth('created_at', Carbon::now()->month)
-                                    ->whereYear('created_at', Carbon::now()->year)
-                                    ->count();
+            ->whereYear('created_at', Carbon::now()->year)
+            ->count();
 
-        $active_specialists = $todaySchedules->pluck('specialist_id')->filter()->unique()->count();
-        $total_specialists = Specialist::count();
+        $active_specialists = $todaySchedules->where('status', '!=', 'cancelled')->pluck('specialist_id')->filter()->unique()->count();
+        $total_specialists = Specialist::where('status', 'active')->count();
 
         $today_revenue = Invoice::whereDate('invoice_date', $today)->sum('paid_amount');
         $month_revenue = Invoice::whereMonth('invoice_date', Carbon::now()->month)
-                                ->whereYear('invoice_date', Carbon::now()->year)
-                                ->sum('paid_amount');
+            ->whereYear('invoice_date', Carbon::now()->year)
+            ->sum('paid_amount');
 
-        $unread_parent_notes = ParentMessage::where('status', 'new')->count();
+        $unread_parent_notes = ParentMessage::whereNull('doctor_reply')->count();
 
         $stats = [
             'today_sessions_total'   => $today_sessions_total,
@@ -74,14 +102,14 @@ class DashboardController extends Controller
             'unread_parent_notes'    => $unread_parent_notes,
         ];
 
-        // 2. حالة غرف المركز والجلسات الجارية الآن (Live Rooms Dispatcher)
+        // 2. حالة غرف المركز والجلسات الجارية الآن
         $rooms = [];
-        $settingsRooms = \App\Http\Controllers\SettingController::getDropdownList('rooms');
+        $settingsRooms = SettingController::getDropdownList('rooms');
         $scheduleRooms = $todaySchedules->pluck('room_name')->filter()->toArray();
         $uniqueRooms = collect(array_merge($settingsRooms, $scheduleRooms))->unique();
 
         foreach ($uniqueRooms as $roomName) {
-            $currentSession = $todaySchedules->filter(function($s) use ($roomName, $nowTime) {
+            $currentSession = $todaySchedules->filter(function ($s) use ($roomName, $nowTime) {
                 return $s->room_name == $roomName && $s->status === 'scheduled' && $s->start_time <= $nowTime && ($s->end_time >= $nowTime || !$s->end_time);
             })->first();
 
@@ -93,38 +121,38 @@ class DashboardController extends Controller
                 $remainingMinutes = max(0, $totalMinutes - $elapsedMinutes);
                 $progressPercentage = $totalMinutes > 0 ? min(100, ($elapsedMinutes / $totalMinutes) * 100) : 0;
 
-                $child = Child::find($currentSession->child_id);
+                $child = $currentSession->child;
                 $childName = $child ? $child->name : 'غير معروف';
                 $childCode = $child ? $child->code : '';
-                $diagnosis = $child ? $child->medical_diagnosis : '';
-                $avatar = 'https://api.dicebear.com/7.x/bottts/svg?seed=' . urlencode($childName);
+                $diagnosis = $child ? ($child->diagnosis_category ?: implode('، ', $child->diagnoses_list)) : '';
+                $avatar = $child ? $child->avatar_url : '';
 
                 $rooms[] = [
-                    'id' => $currentSession->id,
-                    'name' => $roomName,
-                    'category' => $currentSession->session_title,
-                    'status' => 'busy',
-                    'specialist' => $currentSession->specialist_name,
-                    'child' => [
-                        'name' => $childName,
-                        'code' => $childCode,
-                        'avatar' => $avatar,
+                    'id'                  => $currentSession->id,
+                    'name'                => $roomName,
+                    'category'            => $currentSession->session_title,
+                    'status'              => 'busy',
+                    'specialist'          => $currentSession->specialist_name,
+                    'child'               => [
+                        'name'      => $childName,
+                        'code'      => $childCode,
+                        'avatar'    => $avatar,
                         'diagnosis' => $diagnosis,
                     ],
-                    'start_time' => $startTime->format('h:i A'),
-                    'end_time' => $endTime->format('h:i A'),
-                    'remaining_minutes' => $remainingMinutes,
+                    'start_time'          => $startTime->format('h:i A'),
+                    'end_time'            => $endTime->format('h:i A'),
+                    'remaining_minutes'   => $remainingMinutes,
                     'progress_percentage' => $progressPercentage,
                 ];
             } else {
-                $nextSession = $todaySchedules->filter(function($s) use ($roomName, $nowTime) {
-                    return $s->room_name == $roomName && $s->start_time > $nowTime;
+                $nextSession = $todaySchedules->filter(function ($s) use ($roomName, $nowTime) {
+                    return $s->room_name == $roomName && $s->status === 'scheduled' && $s->start_time > $nowTime;
                 })->sortBy('start_time')->first();
 
                 if ($nextSession) {
                     $nextTime = Carbon::parse($nextSession->start_time)->format('h:i A');
                     $nextSessionTitle = $nextSession->session_title;
-                    $childName = \App\Models\Child::find($nextSession->child_id)->name ?? 'غير محدد';
+                    $childName = $nextSession->child ? $nextSession->child->name : 'غير محدد';
                 } else {
                     $nextTime = 'لا يوجد موعد قادم اليوم';
                     $nextSessionTitle = '';
@@ -132,71 +160,74 @@ class DashboardController extends Controller
                 }
 
                 $rooms[] = [
-                    'id' => uniqid(),
-                    'name' => $roomName,
-                    'category' => 'قاعة تأهيل',
-                    'status' => 'available',
-                    'next_session_time' => $nextTime,
+                    'id'                 => uniqid(),
+                    'name'               => $roomName,
+                    'category'           => 'قاعة تأهيل',
+                    'status'             => 'available',
+                    'next_session_time'  => $nextTime,
                     'next_session_title' => $nextSessionTitle,
-                    'specialist' => $nextSession ? $nextSession->specialist_name : '',
-                    'child_name' => $childName,
+                    'specialist'         => $nextSession ? $nextSession->specialist_name : '',
+                    'child_name'         => $childName,
                 ];
             }
         }
 
-        // 3. جدول جلسات اليوم التفاعلي (Today's Live Sessions)
+        // Precompute real remaining prepaid sessions per child (excluding fully refunded invoices)
+        $prepaidByChild = Invoice::where('payment_status', '!=', 'refunded')
+            ->selectRaw('child_id, SUM(GREATEST(sessions_count - consumed_sessions, 0)) as rem, SUM(sessions_count) as tot')
+            ->groupBy('child_id')
+            ->get()
+            ->keyBy('child_id');
+
+        // 3. جدول جلسات اليوم التفاعلي
         $todaySessions = [];
         foreach ($todaySchedules as $session) {
-            $child = Child::find($session->child_id);
-            if (!$child) continue;
+            $child = $session->child;
+            if (!$child) {
+                continue;
+            }
 
             $statusStr = 'scheduled';
-            if ($session->status == 'completed' || $session->attendance_status == 'attended') {
+            if ($session->status === 'completed' || $session->attendance_status === 'attended') {
                 $statusStr = 'completed';
-            } elseif ($session->attendance_status == 'absent' || $session->status == 'cancelled') {
+            } elseif ($session->status === 'cancelled' || $session->attendance_status === 'absent') {
                 $statusStr = 'absent';
             } elseif ($session->start_time <= $nowTime && ($session->end_time >= $nowTime || !$session->end_time)) {
                 $statusStr = 'in_progress';
             }
 
-            // Check if therapy session report exists
             $therapySession = TherapySession::where('child_id', $session->child_id)
                 ->whereDate('session_date', $session->session_date)
                 ->first();
 
-            $hasReport = $therapySession ? true : false;
-            $hasVideo = ($therapySession && $therapySession->video_path) ? true : false;
-            
-            $packageRemaining = 10; 
+            $hasReport = (bool) $therapySession;
+            $hasVideo = (bool) ($therapySession && !empty($therapySession->video_path));
 
-            $specialistRole = 'أخصائي';
-            if ($session->specialist_id) {
-                $spec = Specialist::find($session->specialist_id);
-                $specialistRole = $spec ? $spec->specialty : 'أخصائي';
-            }
+            $packageRemaining = (int) ($prepaidByChild[$child->id]->rem ?? 0);
+            $specialistRole = $session->specialist ? ($session->specialist->specialization ?: 'أخصائي') : 'أخصائي';
 
             $endTimeParsed = $session->end_time ? Carbon::parse($session->end_time)->format('h:i A') : '';
             $timeSlot = Carbon::parse($session->start_time)->format('h:i A') . ($endTimeParsed ? ' - ' . $endTimeParsed : '');
 
             $todaySessions[] = [
-                'id' => $session->id,
-                'child_id' => $session->child_id,
-                'child_name' => $child->name,
-                'child_code' => $child->code,
-                'child_age' => $child->age_text,
-                'diagnosis' => $child->medical_diagnosis ?? 'غير محدد',
-                'specialist_name' => $session->specialist_name,
-                'specialist_role' => $specialistRole,
-                'session_type' => $session->session_title,
-                'room_name' => $session->room_name,
-                'time_slot' => $timeSlot,
-                'status' => $statusStr,
-                'has_report' => $hasReport,
-                'has_video' => $hasVideo,
-                'video_duration' => $therapySession->video_duration ?? '0:00 د',
+                'id'                => $session->id,
+                'child_id'          => $session->child_id,
+                'child_name'        => $child->name,
+                'child_code'        => $child->code,
+                'child_age'         => $child->age_text,
+                'diagnosis'         => $child->diagnosis_category ?: (implode('، ', $child->diagnoses_list) ?: 'غير محدد'),
+                'specialist_name'   => $session->specialist_name,
+                'specialist_role'   => $specialistRole,
+                'session_type'      => $session->session_title,
+                'room_name'         => $session->room_name,
+                'time_slot'         => $timeSlot,
+                'status'            => $statusStr,
+                'has_report'        => $hasReport,
+                'has_video'         => $hasVideo,
+                'video_duration'    => $therapySession->video_duration ?? '',
                 'package_remaining' => $packageRemaining,
-                'notes_preview' => $therapySession->clinical_notes ?? 'لا يوجد تقرير بعد',
-                'parent_phone' => $child->parent_phone ?? $child->phone ?? '0',
+                'notes_preview'     => $therapySession->clinical_notes ?? 'لا يوجد تقرير بعد',
+                'parent_phone'      => $child->phone ?? '',
             ];
         }
 
@@ -205,27 +236,45 @@ class DashboardController extends Controller
         $messages = ParentMessage::with(['child'])->latest()->take(5)->get();
         foreach ($messages as $msg) {
             $parentNotes[] = [
-                'id' => $msg->id,
-                'parent_name' => $msg->parent_name,
-                'parent_type' => 'ولي أمر',
-                'child_name' => $msg->child ? $msg->child->name : 'غير محدد',
+                'id'              => $msg->id,
+                'parent_name'     => $msg->parent_name,
+                'parent_type'     => $msg->sender_role === 'specialist' ? 'أخصائي' : 'ولي أمر',
+                'child_name'      => $msg->child ? $msg->child->name : 'غير محدد',
                 'specialist_name' => $msg->recipient_type === 'specialist' ? 'الأخصائي المتابع' : 'المركز',
-                'note' => $msg->message,
-                'time_ago' => $msg->created_at->diffForHumans(),
-                'is_read' => $msg->status !== 'new',
-                'priority' => $msg->is_urgent ? 'high' : 'normal',
+                'note'            => $msg->message,
+                'time_ago'        => $msg->created_at->diffForHumans(),
+                'is_read'         => !is_null($msg->doctor_reply),
+                'priority'        => $msg->is_urgent ? 'high' : 'normal',
             ];
         }
 
-        // 5. باقات أوشكت على الانتهاء
+        // 5. باقات أوشكت على الانتهاء (حقيقية من الفواتير)
         $lowBalancePackages = [];
-        
-        // 6. نشاط رسائل الواتساب الآلية اليوم
+        $activeChildren = Child::where('status', 'active')->get();
+        foreach ($activeChildren as $ch) {
+            $invSummary = $prepaidByChild[$ch->id] ?? null;
+            if ($invSummary && (int) $invSummary->tot > 0 && (int) $invSummary->rem <= 2) {
+                $lowBalancePackages[] = [
+                    'child_id'           => $ch->id,
+                    'child_name'         => $ch->name,
+                    'child_code'         => $ch->code,
+                    'package_name'       => 'باقة الجلسات (' . ($ch->main_specialist ?: 'المركز') . ')',
+                    'parent_phone'       => $ch->phone ?? '',
+                    'phone'              => $ch->phone ?? '',
+                    'remaining_sessions' => (int) $invSummary->rem,
+                    'total_sessions'     => (int) $invSummary->tot,
+                    'remaining'          => (int) $invSummary->rem,
+                    'total'              => (int) $invSummary->tot,
+                ];
+            }
+        }
+
+        // 6. إحصائيات التواصل السريعة
         $whatsappStats = [
-            'sent_reminders' => 0,
-            'confirmed_by_parent' => 0,
-            'rescheduled' => 0,
-            'waiting_reply' => 0,
+            'sent_reminders'      => TherapySession::whereDate('session_date', $today)->where('whatsapp_notified', true)->count(),
+            'confirmed_by_parent' => $today_sessions_done,
+            'rescheduled'         => $todaySchedules->where('status', 'rescheduled')->count(),
+            'waiting_reply'       => $unread_parent_notes,
         ];
 
         return view('dashboard.index', compact(
@@ -238,119 +287,407 @@ class DashboardController extends Controller
         ));
     }
 
-    public function getUrgentNotifications()
+    /**
+     * Unified, role-scoped Dynamic Island notifications feed.
+     */
+    public function getLiveNotifications()
     {
-        $user = \Illuminate\Support\Facades\Auth::user();
-        
-        $query = \App\Models\ParentMessage::where('is_urgent', true)
-            ->whereNull('doctor_reply')
-            ->orderBy('created_at', 'desc')
-            ->take(5);
-            
-        if ($user && $user->role === 'specialist') {
-            $query->where('subject', 'not like', '%اعتذار طارئ عن يوم عمل%')
-                  ->where('subject', 'not like', '%اعتذار طارئ للأخصائي%');
-                  
-            $specialist = \App\Models\Specialist::where('user_id', $user->id)->first();
-            if ($specialist) {
-                // The parent_messages table does not have specialist_id column in migration
-                // $query->where(function($q) use ($specialist) {
-                //    $q->where('specialist_id', $specialist->id)
-                //      ->orWhereNull('specialist_id');
-                // });
+        $user = Auth::user();
+        if (!$user) {
+            return response()->json(['notifications' => []]);
+        }
+
+        $items = [];
+
+        // ==================== ADMIN / RECEPTION ====================
+        if (in_array($user->role, ['admin', 'user'], true)) {
+            // 1. Specialist Ready Alerts (kept alive 5 minutes unless acknowledged)
+            $readyAlerts = Cache::get('specialist_ready_alerts', []);
+            $freshReady = [];
+            foreach ($readyAlerts as $alert) {
+                if (time() - ($alert['timestamp'] ?? 0) < 300) {
+                    $freshReady[] = $alert;
+                    $items[] = [
+                        'id'         => $alert['id'],
+                        'kind'       => 'specialist_ready',
+                        'sound'      => 'ready',
+                        'tone'       => 'mint',
+                        'badge'      => 'جاهزية أخصائي',
+                        'title'      => 'الأخصائي جاهز لاستقبال الطفل!',
+                        'subtitle'   => $alert['specialist_name'] ?? 'أخصائي',
+                        'body'       => 'الأخصائي ' . ($alert['specialist_name'] ?? '') . ' جاهز الآن لدخول الطفل التالي للقاعة.',
+                        'sender'     => $alert['specialist_name'] ?? '',
+                        'child_name' => 'توجيه القاعة',
+                        'time'       => 'الآن',
+                        'actions'    => [
+                            ['label' => 'قائمة الانتظار', 'url' => route('waitlists.index'), 'style' => 'primary'],
+                        ],
+                    ];
+                }
+            }
+            if (count($freshReady) !== count($readyAlerts)) {
+                Cache::put('specialist_ready_alerts', $freshReady, 600);
+            }
+
+            // 2. Security / Password Reset Requests
+            $secAlerts = Cache::get('admin_security_alerts', []);
+            $freshSec = [];
+            foreach ($secAlerts as $sa) {
+                if (time() - ($sa['timestamp'] ?? 0) < 3600) {
+                    $freshSec[] = $sa;
+                    $items[] = [
+                        'id'         => $sa['id'],
+                        'kind'       => 'security',
+                        'sound'      => 'message',
+                        'tone'       => 'sky',
+                        'badge'      => 'طلب حساب',
+                        'title'      => $sa['title'] ?? 'طلب استعادة كلمة مرور',
+                        'subtitle'   => $sa['sender'] ?? '',
+                        'body'       => $sa['body'] ?? '',
+                        'sender'     => $sa['sender'] ?? '',
+                        'child_name' => '',
+                        'time'       => 'منذ قليل',
+                        'actions'    => $user->role === 'admin'
+                            ? [['label' => 'مستخدمي النظام', 'url' => route('users.index'), 'style' => 'primary']]
+                            : [],
+                    ];
+                }
+            }
+            if (count($freshSec) !== count($secAlerts)) {
+                Cache::put('admin_security_alerts', $freshSec, 3600);
+            }
+
+            // 3. New Pending Bookings (last 24h, not yet acknowledged)
+            $ackedBookings = Cache::get('acked_booking_alerts', []);
+            $pendingBookings = ConsultationBooking::where('status', 'pending')
+                ->where('created_at', '>=', now()->subHours(24))
+                ->latest()
+                ->take(5)
+                ->get();
+
+            foreach ($pendingBookings as $b) {
+                $bKey = 'booking_' . $b->id;
+                if (in_array($bKey, $ackedBookings, true)) {
+                    continue;
+                }
+                $waPhone = self::formatWaPhone($b->phone);
+                $actions = [
+                    ['label' => 'فتح طلبات الحجز', 'url' => route('bookings.index'), 'style' => 'primary'],
+                ];
+                if ($waPhone) {
+                    $actions[] = ['label' => 'واتساب ولي الأمر', 'url' => "https://wa.me/{$waPhone}", 'external' => true, 'style' => 'green'];
+                }
+                $items[] = [
+                    'id'         => $bKey,
+                    'kind'       => 'new_booking',
+                    'sound'      => 'booking',
+                    'tone'       => 'purple',
+                    'badge'      => 'حجز جديد',
+                    'title'      => 'طلب حجز تقييم جديد: ' . $b->child_name,
+                    'subtitle'   => $b->parent_name . ' · ' . ($b->service ?: 'تقييم أولي'),
+                    'body'       => "كود الطلب: {$b->booking_code} | الهاتف: {$b->phone}",
+                    'sender'     => $b->parent_name,
+                    'child_name' => $b->child_name,
+                    'time'       => $b->created_at->diffForHumans(),
+                    'actions'    => $actions,
+                ];
+            }
+
+            // 4. Urgent Unacknowledged ParentMessages (Apologies & Urgent Notes — exclude admin's own system notices)
+            $urgentMsgs = ParentMessage::with(['child', 'sessionSchedule'])
+                ->where('is_urgent', true)
+                ->whereNull('doctor_reply')
+                ->whereNull('acknowledged_at')
+                ->whereIn('sender_role', ['parent', 'specialist'])
+                ->latest()
+                ->take(8)
+                ->get();
+
+            foreach ($urgentMsgs as $msg) {
+                $items[] = $this->formatParentMessageNotification($msg, false);
             }
         }
 
-        $messages = $query->with('child')->get()->map(function($msg) {
-            $affectedChildrenHtml = '';
-            if (strpos($msg->subject, 'اعتذار طارئ عن يوم عمل') !== false) {
-                $specName = trim(str_replace('الأخصائي:', '', $msg->parent_name));
-                $dateStr = trim(str_replace('اعتذار طارئ عن يوم عمل:', '', $msg->subject));
-                
-                $sessions = \App\Models\SessionSchedule::with('child')->where('specialist_name', 'like', "%{$specName}%")
-                    ->where('session_date', $dateStr)
+        // ==================== SPECIALIST ====================
+        elseif ($user->role === 'specialist') {
+            $specialist = Specialist::where('user_id', $user->id)->first();
+            $specId = $specialist?->id;
+            $specName = $specialist?->name ?? $user->name;
+
+            $urgentMsgs = ParentMessage::with(['child', 'sessionSchedule'])
+                ->where('is_urgent', true)
+                ->whereNull('doctor_reply')
+                ->whereNull('acknowledged_at')
+                ->whereIn('sender_role', ['parent', 'system'])
+                ->where(function ($q) use ($specId, $specName) {
+                    if ($specId) {
+                        $q->where('specialist_id', $specId);
+                    }
+                    $q->orWhereHas('child', function ($qc) use ($specName) {
+                        $qc->where('main_specialist', $specName);
+                    });
+                })
+                ->latest()
+                ->take(5)
+                ->get();
+
+            foreach ($urgentMsgs as $msg) {
+                $items[] = $this->formatParentMessageNotification($msg, true);
+            }
+
+            // Unread parent homework submissions for THIS specialist
+            $unreadHws = Homework::with('child')
+                ->where('specialist_id', $user->id)
+                ->whereHas('messages', function ($q) {
+                    $q->where('sender_type', 'parent')->whereNull('read_at');
+                })
+                ->latest()
+                ->take(4)
+                ->get();
+
+            foreach ($unreadHws as $hw) {
+                $items[] = [
+                    'id'         => 'hw_' . $hw->id,
+                    'kind'       => 'homework',
+                    'sound'      => 'message',
+                    'tone'       => 'sky',
+                    'badge'      => 'واجب منزلي',
+                    'title'      => 'رد جديد على الواجب: ' . $hw->title,
+                    'subtitle'   => $hw->child ? $hw->child->name : 'طفل',
+                    'body'       => 'أرسل ولي الأمر تسجيلاً أو رسالة جديدة بانتظار مراجعتك.',
+                    'sender'     => $hw->child ? $hw->child->parent_name : 'ولي الأمر',
+                    'child_name' => $hw->child ? $hw->child->name : '',
+                    'time'       => $hw->updated_at ? $hw->updated_at->diffForHumans() : 'الآن',
+                    'actions'    => [
+                        ['label' => 'فتح الواجب', 'url' => route('doctor.homeworks.show', $hw->id), 'style' => 'primary'],
+                    ],
+                ];
+            }
+        }
+
+        // ==================== PARENT ====================
+        elseif ($user->role === 'parent') {
+            $childIds = Child::where('user_id', $user->id)
+                ->orWhere(function ($q) use ($user) {
+                    if ($user->username) {
+                        $q->where('national_id', $user->username);
+                    }
+                })
+                ->pluck('id');
+
+            if ($childIds->isNotEmpty()) {
+                // Only center/specialist notices to parent — NEVER parent's own sent apologies!
+                $centerMsgs = ParentMessage::with('child')
+                    ->whereIn('child_id', $childIds)
+                    ->whereIn('sender_role', ['specialist', 'system'])
+                    ->whereNull('read_at')
+                    ->latest()
+                    ->take(5)
                     ->get();
-                    
-                if ($sessions->count() > 0) {
-                    $affectedChildrenHtml .= '<div class="mt-4 text-left border-t pt-3"><p class="text-sm font-bold text-slate-700 mb-2">إبلاغ أولياء الأمور عبر الواتساب:</p><div class="flex flex-col gap-2 max-h-[200px] overflow-y-auto pr-1">';
-                    foreach ($sessions as $sess) {
-                        if ($sess->child) {
-                            $msgText = urlencode("نعتذر لإبلاغكم بأنه تم إلغاء جلسة طفلكم (" . $sess->child->name . ") المقررة اليوم الموافق " . $dateStr . " نظراً لظرف طارئ للأخصائي (" . $specName . "). وسيتم التواصل معكم لتعويض الجلسة.");
-                            $waLink = "https://wa.me/" . preg_replace('/[^0-9]/', '', $sess->child->parent_phone ?? $sess->child->phone ?? '') . "?text=" . $msgText;
-                            $affectedChildrenHtml .= '<a href="' . $waLink . '" target="_blank" class="bg-emerald-50 text-emerald-700 p-2 rounded-lg text-[10px] font-bold flex items-center justify-between hover:bg-emerald-100 border border-emerald-200"><span class="truncate">' . $sess->child->name . '</span><i class="fa-brands fa-whatsapp text-lg"></i></a>';
-                        }
-                    }
-                    $affectedChildrenHtml .= '</div></div>';
+
+                foreach ($centerMsgs as $msg) {
+                    $isApol = str_contains($msg->subject ?? '', 'اعتذار');
+                    $items[] = [
+                        'id'         => 'msg_' . $msg->id,
+                        'kind'       => $isApol ? 'apology_spec_session' : 'center_notice',
+                        'sound'      => $isApol ? 'apology' : 'message',
+                        'tone'       => $isApol ? 'coral' : 'sky',
+                        'badge'      => $isApol ? 'تنبيه موعد' : 'إشعار المركز',
+                        'title'      => $msg->subject ?: 'إشعار جديد من المركز',
+                        'subtitle'   => $msg->child ? $msg->child->name : '',
+                        'body'       => $msg->message,
+                        'sender'     => $msg->parent_name ?: 'إدارة المركز',
+                        'child_name' => $msg->child ? $msg->child->name : '',
+                        'time'       => $msg->created_at->diffForHumans(),
+                        'actions'    => [
+                            ['label' => 'فتح الرسائل', 'url' => route('parent.portal') . '?tab=messages', 'style' => 'primary'],
+                        ],
+                    ];
+                }
+
+                // Unread specialist replies on homeworks
+                $hwAlerts = Homework::with('child')
+                    ->whereIn('child_id', $childIds)
+                    ->whereHas('messages', function ($q) {
+                        $q->where('sender_type', 'specialist')->whereNull('read_at');
+                    })
+                    ->latest()
+                    ->take(4)
+                    ->get();
+
+                foreach ($hwAlerts as $hw) {
+                    $code = $hw->child ? $hw->child->code : '';
+                    $items[] = [
+                        'id'         => 'hw_' . $hw->id,
+                        'kind'       => 'homework',
+                        'sound'      => 'message',
+                        'tone'       => 'mint',
+                        'badge'      => 'تمرين منزلي',
+                        'title'      => 'رد الأخصائي على: ' . $hw->title,
+                        'subtitle'   => $hw->child ? $hw->child->name : '',
+                        'body'       => 'أضاف الأخصائي تعليقاً أو توجيهاً جديداً على تمرين طفلك.',
+                        'sender'     => 'الأخصائي المعالج',
+                        'child_name' => $hw->child ? $hw->child->name : '',
+                        'time'       => $hw->updated_at ? $hw->updated_at->diffForHumans() : 'الآن',
+                        'actions'    => $code
+                            ? [['label' => 'عرض التمرين', 'url' => route('parent.homeworks.show', ['code' => $code, 'homework' => $hw->id]), 'style' => 'primary']]
+                            : [],
+                    ];
                 }
             }
-
-            $sessionId = null;
-            if (strpos($msg->subject, 'اعتذار طارئ للأخصائي عن الجلسة') !== false) {
-                $latestCancelledSession = \App\Models\SessionSchedule::where('child_id', $msg->child_id)
-                    ->where('status', 'cancelled')
-                    ->orderBy('updated_at', 'desc')
-                    ->first();
-                if ($latestCancelledSession) {
-                    $sessionId = $latestCancelledSession->id;
-                    $sess = $latestCancelledSession;
-                    if ($sess->child) {
-                        $msgText = urlencode("نعتذر لإبلاغكم بأنه تم إلغاء جلسة طفلكم (" . $sess->child->name . ") المقررة اليوم نظراً لظرف طارئ للأخصائي (" . $sess->specialist_name . "). وسيتم التواصل معكم لتعويض الجلسة.");
-                        $waLink = "https://wa.me/" . preg_replace('/[^0-9]/', '', $sess->child->parent_phone ?? $sess->child->phone ?? '') . "?text=" . $msgText;
-                        $affectedChildrenHtml .= '<div class="mt-4 text-left border-t pt-3"><p class="text-sm font-bold text-slate-700 mb-2">إبلاغ ولي الأمر عبر الواتساب:</p>';
-                        $affectedChildrenHtml .= '<a href="' . $waLink . '" target="_blank" class="bg-emerald-50 text-emerald-700 p-2 rounded-lg text-[10px] font-bold flex items-center justify-between hover:bg-emerald-100 border border-emerald-200"><span class="truncate">' . $sess->child->name . '</span><i class="fa-brands fa-whatsapp text-lg"></i></a></div>';
-                    }
-                }
-            }
-
-            return [
-                'id' => $msg->id,
-                'title' => $msg->subject,
-                'body' => $msg->message,
-                'time' => $msg->created_at->diffForHumans(),
-                'sender' => $msg->parent_name,
-                'child_name' => $msg->child ? $msg->child->name : '',
-                'affected_html' => $affectedChildrenHtml,
-                'session_id' => $sessionId
-            ];
-        });
-
-        if ($user && in_array($user->role, ['admin', 'reception', 'user'])) {
-            $readyAlerts = \Illuminate\Support\Facades\Cache::get('specialist_ready_alerts', []);
-            $recentAlerts = [];
-            foreach($readyAlerts as $alert) {
-                if (time() - $alert['timestamp'] < 300) { // Keep alive for 5 minutes
-                    $recentAlerts[] = $alert;
-                    // Prepend to messages so it shows up first
-                    $messages->prepend([
-                        'id' => $alert['id'],
-                        'title' => 'الأخصائي جاهز!',
-                        'sender' => $alert['specialist_name'],
-                        'body' => 'الأخصائي ' . $alert['specialist_name'] . ' جاهز الآن لدخول الطفل التالي للقاعة.',
-                        'time' => 'الآن',
-                        'child_name' => 'إشعار جاهزية',
-                        'affected_html' => '<div class="mt-3 p-2 bg-emerald-100 text-emerald-800 rounded-xl font-bold text-center border border-emerald-200">الرجاء توجيه الطفل التالي لهذه القاعة</div>',
-                        'session_id' => null,
-                        'is_specialist_ready' => true
-                    ]);
-                }
-            }
-            \Illuminate\Support\Facades\Cache::put('specialist_ready_alerts', $recentAlerts, 600);
         }
 
-        return response()->json(['notifications' => $messages]);
+        return response()->json(['notifications' => $items]);
     }
 
-    public function markSpecialistReady(\Illuminate\Http\Request $request)
+    /**
+     * Format a ParentMessage into a structured Dynamic Island item.
+     */
+    private function formatParentMessageNotification(ParentMessage $msg, bool $isSpecialistViewer): array
     {
-        $user = \Illuminate\Support\Facades\Auth::user();
+        $subject = (string) ($msg->subject ?? '');
+        $isDayApology = str_contains($subject, 'اعتذار طارئ عن يوم عمل');
+        $isSpecSessionApology = str_contains($subject, 'اعتذار طارئ للأخصائي عن الجلسة');
+        $isRefundNotice = str_contains($subject, 'استرداد مبلغ');
+        $isPostponeNotice = str_contains($subject, 'تأجيل جلسة') || str_contains($subject, 'نقل موعد جلسة') || str_contains($subject, 'حفظ رصيد');
+        $isParentApology = !$isDayApology && !$isSpecSessionApology && !$isRefundNotice && !$isPostponeNotice && str_contains($subject, 'اعتذار');
+
+        $sessionId = $msg->session_schedule_id;
+        if (!$sessionId && ($isSpecSessionApology || $isParentApology)) {
+            $latestCancelled = SessionSchedule::where('child_id', $msg->child_id)
+                ->where('status', 'cancelled')
+                ->latest('updated_at')
+                ->first();
+            $sessionId = $latestCancelled?->id;
+        }
+
+        $actions = [];
+        if (!$isSpecialistViewer) {
+            if ($isDayApology) {
+                $actions[] = ['label' => 'نقل الجلسات لبديل', 'url' => route('calendar.index') . '?open_transfer=true', 'style' => 'amber'];
+            } elseif ($isSpecSessionApology && $sessionId) {
+                $actions[] = ['label' => 'استبدال بأخصائي آخر', 'url' => route('calendar.index') . '?replace_session_id=' . $sessionId, 'style' => 'amber'];
+            } elseif ($isParentApology) {
+                $url = $sessionId ? route('calendar.index') . '?edit_session_id=' . $sessionId : route('calendar.index');
+                $actions[] = ['label' => 'تسكين طفل آخر', 'url' => $url, 'style' => 'amber'];
+            } else {
+                $actions[] = ['label' => 'فتح الملاحظات', 'url' => route('admin.parent-notes.index'), 'style' => 'primary'];
+            }
+
+            // WhatsApp shortcut for parent of affected child
+            if ($msg->child && $msg->child->phone) {
+                $waPhone = self::formatWaPhone($msg->child->phone);
+                if ($waPhone) {
+                    $waMsg = $isSpecSessionApology || $isDayApology
+                        ? "نعتذر لإبلاغكم بأنه تم إلغاء جلسة طفلكم ({$msg->child->name}) نظراً لظرف طارئ للأخصائي، وسيتم التواصل معكم لتعويض أو استبدال الموعد."
+                        : "مرحباً {$msg->child->parent_name}، تم استلام رسالتكم بخصوص البطل ({$msg->child->name}).";
+                    $actions[] = [
+                        'label'    => 'واتساب الأهل',
+                        'url'      => "https://wa.me/{$waPhone}?text=" . urlencode($waMsg),
+                        'external' => true,
+                        'style'    => 'green',
+                    ];
+                }
+            }
+        } else {
+            $actions[] = ['label' => 'فتح الجدول', 'url' => route('doctor.timetable'), 'style' => 'primary'];
+        }
+
+        $kind = $isDayApology ? 'apology_spec_day'
+            : ($isSpecSessionApology ? 'apology_spec_session'
+            : ($isRefundNotice ? 'refund_notice'
+            : ($isPostponeNotice ? 'postpone_notice'
+            : ($isParentApology ? 'apology_parent' : 'parent_message'))));
+
+        $isApology = $isDayApology || $isSpecSessionApology || $isParentApology || $isRefundNotice;
+
+        $badge = $isDayApology ? 'اعتذار يوم كامل'
+            : ($isSpecSessionApology ? 'اعتذار أخصائي'
+            : ($isRefundNotice ? 'استرداد وإلغاء'
+            : ($isPostponeNotice ? 'تأجيل / رصيد محفوظ'
+            : ($isParentApology ? 'اعتذار ولي أمر' : 'ملاحظة عاجلة'))));
+
+        return [
+            'id'         => 'msg_' . $msg->id,
+            'kind'       => $kind,
+            'sound'      => $isApology ? 'apology' : 'message',
+            'tone'       => $isApology ? 'coral' : ($isPostponeNotice ? 'sky' : 'amber'),
+            'badge'      => $badge,
+            'title'      => $subject ?: 'ملاحظة عاجلة',
+            'subtitle'   => $msg->child ? ('الطفل: ' . $msg->child->name) : ($msg->parent_name ?: ''),
+            'body'       => $msg->message,
+            'sender'     => $msg->parent_name,
+            'child_name' => $msg->child ? $msg->child->name : '',
+            'session_id' => $sessionId,
+            'time'       => $msg->created_at ? $msg->created_at->diffForHumans() : 'الآن',
+            'actions'    => $actions,
+        ];
+    }
+
+    /**
+     * Acknowledge/dismiss an alert persistently in DB or Cache so it never repeats across tabs.
+     */
+    public function acknowledgeNotification(Request $request)
+    {
+        $request->validate(['id' => 'required|string|max:120']);
+        $id = $request->input('id');
+        $user = Auth::user();
+
+        if (str_starts_with($id, 'msg_')) {
+            $msgId = (int) substr($id, 4);
+            $msg = ParentMessage::find($msgId);
+            if ($msg) {
+                if ($user && $user->role === 'parent') {
+                    $msg->update(['read_at' => now()]);
+                } else {
+                    $msg->update(['acknowledged_at' => now()]);
+                }
+            }
+        } elseif (str_starts_with($id, 'ready_')) {
+            $alerts = Cache::get('specialist_ready_alerts', []);
+            $alerts = array_values(array_filter($alerts, fn ($a) => ($a['id'] ?? '') !== $id));
+            Cache::put('specialist_ready_alerts', $alerts, 600);
+        } elseif (str_starts_with($id, 'pwreset_')) {
+            $alerts = Cache::get('admin_security_alerts', []);
+            $alerts = array_values(array_filter($alerts, fn ($a) => ($a['id'] ?? '') !== $id));
+            Cache::put('admin_security_alerts', $alerts, 3600);
+        } elseif (str_starts_with($id, 'booking_')) {
+            $acked = Cache::get('acked_booking_alerts', []);
+            if (!in_array($id, $acked, true)) {
+                $acked[] = $id;
+            }
+            Cache::put('acked_booking_alerts', array_slice($acked, -200), now()->addHours(48));
+        } elseif (str_starts_with($id, 'hw_')) {
+            $hwId = (int) substr($id, 3);
+            $hw = Homework::find($hwId);
+            if ($hw && $user) {
+                $targetSender = $user->role === 'parent' ? 'specialist' : 'parent';
+                $hw->messages()->where('sender_type', $targetSender)->whereNull('read_at')->update(['read_at' => now()]);
+            }
+        }
+
+        return response()->json(['ok' => true, 'id' => $id]);
+    }
+
+    /**
+     * Backwards-compatible alias for older endpoint callers.
+     */
+    public function getUrgentNotifications()
+    {
+        return $this->getLiveNotifications();
+    }
+
+    public function markSpecialistReady(Request $request)
+    {
+        $user = Auth::user();
         if ($user && $user->role === 'specialist') {
-            $alerts = \Illuminate\Support\Facades\Cache::get('specialist_ready_alerts', []);
+            $alerts = Cache::get('specialist_ready_alerts', []);
             $alerts[] = [
-                'id' => 'ready_' . $user->id . '_' . time(),
+                'id'              => 'ready_' . $user->id . '_' . time(),
                 'specialist_name' => $user->name,
-                'timestamp' => time()
+                'timestamp'       => time(),
             ];
-            \Illuminate\Support\Facades\Cache::put('specialist_ready_alerts', $alerts, 600);
+            Cache::put('specialist_ready_alerts', array_slice($alerts, -15), 600);
             return response()->json(['status' => 'success']);
         }
         return response()->json(['status' => 'error'], 403);

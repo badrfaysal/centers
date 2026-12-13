@@ -2,374 +2,538 @@
 
 @section('title', 'التقارير والإحصائيات')
 
+@push('styles')
+<style>
+    .r-filters .tk-field { flex: 1 1 180px; max-width: 260px; }
+    .r-demo { background: #FFE9B0; color: #4A3000; border-radius: 14px; padding: 10px 16px; font-weight: 700; font-size: 14px; }
+    .r-subtabs { display: flex; flex-wrap: wrap; gap: 8px; }
+    .r-subtabs button { border: 0; border-radius: 99px; min-height: 42px; padding: 0 20px; background: var(--tk-card); color: var(--tk-primary-ink); font-weight: 700; font-size: 15px; cursor: pointer; transition: background-color .15s, color .15s; }
+    .r-subtabs button:hover { background: var(--tk-primary-soft); }
+    .r-subtabs button.on { background: var(--tk-deep); color: #FFFFFF; }
+
+    .r-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; }
+    .r-kpi { background: var(--tk-card); border-radius: 20px; padding: 14px 16px; border-top: 6px solid var(--tk-primary); display: flex; flex-direction: column; gap: 2px; }
+    .r-kpi span.r-klbl { font-size: 14px; color: var(--tk-muted); font-weight: 700; }
+    .r-kpi b { font-size: 28px; font-weight: 800; color: var(--tk-ink); line-height: 1.3; }
+    .r-kpi small { font-size: 12px; color: var(--tk-muted); }
+
+    .r-insights { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
+    .r-insights li { display: flex; gap: 12px; align-items: flex-start; border-radius: 18px; padding: 12px 16px; font-size: 14px; font-weight: 600; color: #221A45; }
+    .r-insights li strong { flex: none; font-size: 13px; }
+    .r-insights small { display: block; color: #55507A; font-size: 13px; font-weight: 500; margin-top: 2px; }
+    .r-insights .ok { background: #E3F8EF; }
+    .r-insights .warn { background: #FFF0C9; }
+    .r-insights .bad { background: #FFE7E4; }
+
+    .r-bars { display: flex; flex-direction: column; gap: 8px; }
+    .r-bar { display: grid; grid-template-columns: minmax(90px, 150px) 1fr auto; gap: 10px; align-items: center; font-size: 14px; }
+    .r-bar i { height: 14px; background: var(--tk-primary-soft); border-radius: 6px; overflow: hidden; display: block; }
+    .r-bar em { display: block; height: 100%; border-radius: 6px; font-style: normal; }
+
+    .r-cols { display: flex; gap: 10px; align-items: flex-end; height: 240px; min-width: 560px; padding-bottom: 28px; direction: rtl; }
+    .r-col { flex: 1; height: 100%; display: flex; gap: 3px; align-items: flex-end; justify-content: center; position: relative; border-bottom: 1px solid var(--tk-primary-border); }
+    .r-col em { width: 40%; max-width: 26px; border-radius: 5px 5px 0 0; font-style: normal; cursor: pointer; }
+    .r-col span { position: absolute; bottom: -26px; font-size: 12px; color: var(--tk-muted); white-space: nowrap; }
+
+    .r-legend { display: flex; gap: 18px; font-size: 13px; font-weight: 700; color: var(--tk-ink); }
+    .r-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-left: 6px; vertical-align: middle; }
+
+    .r-heat { display: grid; gap: 3px; min-width: 640px; font-size: 13px; text-align: center; align-items: center; }
+    .r-heat b { border-radius: 6px; padding: 8px 0; font-weight: 700; cursor: pointer; }
+
+    .r-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; align-items: start; }
+    @media (max-width: 860px) { .r-grid2 { grid-template-columns: 1fr; } }
+
+    .r-view { display: flex; flex-direction: column; gap: 18px; }
+    .r-view[hidden] { display: none !important; }
+
+    details summary { cursor: pointer; font-size: 13px; color: var(--tk-primary-ink); font-weight: 700; margin-bottom: 8px; }
+    .r-tip { position: fixed; z-index: 9999; background: var(--tk-deep); color: #FFFFFF; border-radius: 10px; padding: 6px 12px; font-size: 13px; font-weight: 600; pointer-events: none; box-shadow: 0 8px 20px rgba(0,0,0,.35); }
+
+    /* Dark Mode Overrides for Reports */
+    html[data-theme="dark"] .r-demo { background: #463510; color: #FFE394; }
+    html[data-theme="dark"] .r-subtabs button.on { background: var(--tk-primary); color: #FFFFFF; }
+    html[data-theme="dark"] .r-insights li { color: #F4F1FF; }
+    html[data-theme="dark"] .r-insights small { color: #D4CCE8; }
+    html[data-theme="dark"] .r-insights .ok { background: #10382C; }
+    html[data-theme="dark"] .r-insights .warn { background: #433210; }
+    html[data-theme="dark"] .r-insights .bad { background: #471A1D; }
+    html[data-theme="dark"] .r-kpi { border: 1px solid #2F2754; border-top-width: 6px; }
+
+    @media print {
+        .r-filters, .r-subtabs, .tk-head .r-actions { display: none !important; }
+        .r-view[hidden] { display: flex !important; }
+        .tk-card, .r-kpi { break-inside: avoid; }
+        * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+</style>
+@endpush
+
 @section('content')
-<div class="space-y-6">
-
-    <!-- Header & Date Filter -->
-    <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
-        <div class="flex items-center gap-4">
-            <div class="w-14 h-14 bg-indigo-50 rounded-2xl flex items-center justify-center text-indigo-500 shadow-inner">
-                <i class="fa-solid fa-chart-line text-2xl"></i>
-            </div>
-            <div>
-                <h1 class="text-2xl font-bold text-slate-800">التقارير والإحصائيات</h1>
-                <p class="text-slate-500 text-sm mt-1">نظرة شاملة على أداء المركز المالي والإداري</p>
-            </div>
-        </div>
-        
-        <form action="{{ route('reports.index') }}" method="GET" class="flex flex-wrap sm:flex-nowrap items-center gap-3 w-full lg:w-auto">
-            <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-2xl px-3 py-2 w-full sm:w-auto">
-                <span class="text-sm font-bold text-slate-500">من:</span>
-                <input type="date" name="start_date" value="{{ $startDate }}" class="bg-transparent border-none outline-none text-slate-700 text-sm font-bold focus:ring-0 p-0 w-full">
-            </div>
-            <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-2xl px-3 py-2 w-full sm:w-auto">
-                <span class="text-sm font-bold text-slate-500">إلى:</span>
-                <input type="date" name="end_date" value="{{ $endDate }}" class="bg-transparent border-none outline-none text-slate-700 text-sm font-bold focus:ring-0 p-0 w-full">
-            </div>
-            <button type="submit" class="bg-brand-primary text-white px-6 py-3 rounded-2xl font-bold hover:bg-brand-primary/90 transition-colors shadow-lg shadow-brand-primary/20 flex items-center gap-2 w-full sm:w-auto justify-center">
-                <i class="fa-solid fa-filter"></i>
-                تحديث
-            </button>
-        </form>
-    </div>
-
-    <!-- Stats Grid -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        <!-- الإيرادات -->
-        <div class="bg-white p-6 rounded-3xl shadow-sm border border-emerald-100 relative overflow-hidden group">
-            <div class="absolute -right-6 -top-6 w-24 h-24 bg-emerald-50 rounded-full opacity-50 group-hover:scale-150 transition-transform duration-500"></div>
-            <div class="relative z-10">
-                <div class="w-12 h-12 bg-emerald-100 rounded-xl flex items-center justify-center text-emerald-600 mb-4">
-                    <i class="fa-solid fa-arrow-trend-up text-xl"></i>
-                </div>
-                <p class="text-sm font-bold text-slate-500 mb-1">إجمالي الإيرادات</p>
-                <h3 class="text-2xl font-black text-slate-800">
-                    {{ number_format($incomes, 2) }} <span class="text-sm text-slate-400">{{ $settings['currency'] }}</span>
-                </h3>
-            </div>
-        </div>
-
-        <!-- المصروفات -->
-        <div class="bg-white p-6 rounded-3xl shadow-sm border border-rose-100 relative overflow-hidden group">
-            <div class="absolute -right-6 -top-6 w-24 h-24 bg-rose-50 rounded-full opacity-50 group-hover:scale-150 transition-transform duration-500"></div>
-            <div class="relative z-10">
-                <div class="w-12 h-12 bg-rose-100 rounded-xl flex items-center justify-center text-rose-600 mb-4">
-                    <i class="fa-solid fa-arrow-trend-down text-xl"></i>
-                </div>
-                <p class="text-sm font-bold text-slate-500 mb-1">إجمالي المصروفات</p>
-                <h3 class="text-2xl font-black text-slate-800">
-                    {{ number_format($expenses, 2) }} <span class="text-sm text-slate-400">{{ $settings['currency'] }}</span>
-                </h3>
-            </div>
-        </div>
-
-        <!-- صافي الربح -->
-        <div class="bg-white p-6 rounded-3xl shadow-sm border border-blue-100 relative overflow-hidden group">
-            <div class="absolute -right-6 -top-6 w-24 h-24 bg-blue-50 rounded-full opacity-50 group-hover:scale-150 transition-transform duration-500"></div>
-            <div class="relative z-10">
-                <div class="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center text-blue-600 mb-4">
-                    <i class="fa-solid fa-wallet text-xl"></i>
-                </div>
-                <p class="text-sm font-bold text-slate-500 mb-1">صافي الربح</p>
-                <h3 class="text-2xl font-black {{ $netProfit >= 0 ? 'text-blue-600' : 'text-rose-600' }}">
-                    {{ number_format($netProfit, 2) }} <span class="text-sm text-slate-400">{{ $settings['currency'] }}</span>
-                </h3>
-            </div>
-        </div>
-
-        <!-- الديون -->
-        <div class="bg-white p-6 rounded-3xl shadow-sm border border-amber-100 relative overflow-hidden group">
-            <div class="absolute -right-6 -top-6 w-24 h-24 bg-amber-50 rounded-full opacity-50 group-hover:scale-150 transition-transform duration-500"></div>
-            <div class="relative z-10">
-                <div class="w-12 h-12 bg-amber-100 rounded-xl flex items-center justify-center text-amber-600 mb-4">
-                    <i class="fa-solid fa-hand-holding-dollar text-xl"></i>
-                </div>
-                <p class="text-sm font-bold text-slate-500 mb-1">إجمالي الديون المعلقة</p>
-                <h3 class="text-2xl font-black text-slate-800">
-                    {{ number_format($debts, 2) }} <span class="text-sm text-slate-400">{{ $settings['currency'] }}</span>
-                </h3>
-            </div>
-        </div>
-    </div>
-
-    <!-- Additional Stats & Charts -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <!-- Main Chart -->
-        <div class="lg:col-span-2 bg-white p-6 rounded-3xl shadow-sm border border-slate-200">
-            <div class="flex items-center gap-3 mb-6">
-                <div class="w-10 h-10 bg-indigo-50 rounded-xl flex items-center justify-center text-indigo-500">
-                    <i class="fa-solid fa-chart-area"></i>
-                </div>
-                <h2 class="text-lg font-bold text-slate-800">الإيرادات مقابل المصروفات</h2>
-            </div>
-            <div class="relative h-72 w-full">
-                <canvas id="financialChart"></canvas>
-            </div>
-        </div>
-
-        <!-- Quick Info -->
-        <div class="space-y-6">
-            <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200">
-                <div class="flex items-center gap-3 mb-4">
-                    <div class="w-10 h-10 bg-purple-50 rounded-xl flex items-center justify-center text-purple-500">
-                        <i class="fa-solid fa-list-check"></i>
-                    </div>
-                    <h2 class="text-lg font-bold text-slate-800">إحصائيات النظام التفصيلية</h2>
-                </div>
-                
-                <div class="grid grid-cols-2 gap-4">
-                    <div class="p-4 bg-slate-50 rounded-2xl border border-slate-100 flex flex-col justify-center items-center text-center">
-                        <span class="text-xs font-bold text-slate-500 mb-1">إجمالي الحالات (أطفال)</span>
-                        <span class="text-2xl font-black text-slate-800">{{ $totalChildrenCount }}</span>
-                    </div>
-                    <div class="p-4 bg-slate-50 rounded-2xl border border-slate-100 flex flex-col justify-center items-center text-center">
-                        <span class="text-xs font-bold text-slate-500 mb-1">عدد الأخصائيين</span>
-                        <span class="text-2xl font-black text-slate-800">{{ $specialistsCount }}</span>
-                    </div>
-                </div>
-
-                <div class="space-y-3 mt-4">
-                    <div class="flex justify-between items-center p-3 bg-purple-50 rounded-xl border border-purple-100">
-                        <span class="font-bold text-purple-700 text-sm">الجلسات المسجلة للفترة</span>
-                        <span class="text-lg font-black text-purple-700">{{ $totalSessions }}</span>
-                    </div>
-                    <div class="flex justify-between items-center p-3 bg-blue-50 rounded-xl border border-blue-100">
-                        <span class="font-bold text-blue-700 text-sm">حالات جديدة للفترة</span>
-                        <span class="text-lg font-black text-blue-700">{{ $newChildrenCount }}</span>
-                    </div>
-                    <div class="flex justify-between items-center p-3 bg-emerald-50 rounded-xl border border-emerald-100">
-                        <span class="font-bold text-emerald-700 text-sm">الفواتير المُصدرة للفترة</span>
-                        <span class="text-lg font-black text-emerald-700">{{ $invoicesCount }}</span>
-                    </div>
-                    <div class="flex justify-between items-center p-3 bg-amber-50 rounded-xl border border-amber-100">
-                        <span class="font-bold text-amber-700 text-sm">الحجوزات للفترة</span>
-                        <span class="text-lg font-black text-amber-700">{{ $newBookingsCount }}</span>
-                    </div>
-                </div>
-            </div>
-            
-            <!-- Report summary message -->
-            <div class="bg-gradient-to-br from-brand-primary to-emerald-500 p-6 rounded-3xl shadow-lg text-white">
-                <h3 class="font-bold text-lg mb-2"><i class="fa-solid fa-lightbulb ml-2 text-yellow-300"></i> ملخص الفترة</h3>
-                <p class="text-sm text-emerald-50 leading-relaxed font-medium">
-                    خلال هذه الفترة (من {{ $startDate }} إلى {{ $endDate }})، 
-                    تم إضافة <strong class="text-white">{{ $newChildrenCount }}</strong> حالة جديدة، 
-                    وتسجيل <strong class="text-white">{{ $totalSessions }}</strong> جلسة، 
-                    وإصدار <strong class="text-white">{{ $invoicesCount }}</strong> فاتورة.
-                    المركز حقق صافي ربح قدره <strong class="text-white bg-white/20 px-2 py-0.5 rounded-lg">{{ number_format($netProfit, 2) }}</strong>.
-                </p>
-            </div>
-        </div>
-    </div>
-
-    <!-- Attendance Stats -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-6">
-        <!-- Highlights -->
-        <div class="space-y-6">
-            <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200">
-                <div class="flex items-center gap-3 mb-4">
-                    <div class="w-10 h-10 bg-orange-50 rounded-xl flex items-center justify-center text-orange-500">
-                        <i class="fa-solid fa-users"></i>
-                    </div>
-                    <h2 class="text-lg font-bold text-slate-800">إحصائيات الحضور والغياب</h2>
-                </div>
-                
-                <div class="space-y-4">
-                    <!-- Total Apologies -->
-                    <div class="flex flex-col p-4 bg-orange-50 rounded-2xl border border-orange-100">
-                        <span class="text-sm font-bold text-orange-600 mb-1">إجمالي حالات الاعتذار للفترة</span>
-                        <span class="text-2xl font-black text-orange-800">{{ $totalApologies }} حالة</span>
-                    </div>
-
-                    <!-- Most Apologized -->
-                    <div class="flex flex-col p-4 bg-rose-50 rounded-2xl border border-rose-100">
-                        <span class="text-sm font-bold text-rose-600 mb-1">أكثر طفل اعتذر عن جلساته للفترة</span>
-                        <div class="flex justify-between items-end mt-1">
-                            <span class="font-bold text-rose-800">{{ $mostApologizedChild ? $mostApologizedChild->name : 'لا يوجد' }}</span>
-                            <span class="text-lg font-black text-rose-800">{{ $mostApologizedCount }} مرة</span>
-                        </div>
-                    </div>
-
-                    <!-- Most Attended -->
-                    <div class="flex flex-col p-4 bg-emerald-50 rounded-2xl border border-emerald-100">
-                        <span class="text-sm font-bold text-emerald-600 mb-1">أكثر طفل حضر جلساته للفترة</span>
-                        <div class="flex justify-between items-end mt-1">
-                            <span class="font-bold text-emerald-800">{{ $mostAttendedChild ? $mostAttendedChild->name : 'لا يوجد' }}</span>
-                            <span class="text-lg font-black text-emerald-800">{{ $mostAttendedCount }} مرة</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Absence Days Table (AlpineJS dynamic) -->
-        <div class="lg:col-span-2 bg-white p-6 rounded-3xl shadow-sm border border-slate-200" 
-             x-data="{
-                allData: {{ json_encode($childrenAbsence) }},
-                search: '',
-                currentPage: 1,
-                perPage: 10,
-                get filteredData() {
-                    if (this.search === '') return this.allData;
-                    return this.allData.filter(item => item.child_name.toLowerCase().includes(this.search.toLowerCase()));
-                },
-                get totalPages() {
-                    return Math.max(1, Math.ceil(this.filteredData.length / this.perPage));
-                },
-                get paginatedData() {
-                    if (this.currentPage > this.totalPages) this.currentPage = this.totalPages;
-                    let start = (this.currentPage - 1) * this.perPage;
-                    return this.filteredData.slice(start, start + this.perPage);
-                },
-                nextPage() { if (this.currentPage < this.totalPages) this.currentPage++; },
-                prevPage() { if (this.currentPage > 1) this.currentPage--; }
-             }">
-            
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-                <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 bg-rose-50 rounded-xl flex items-center justify-center text-rose-500">
-                        <i class="fa-solid fa-calendar-xmark"></i>
-                    </div>
-                    <h2 class="text-lg font-bold text-slate-800">أيام الغياب للأطفال (منذ آخر جلسة حضور)</h2>
-                </div>
-                <!-- Search Input -->
-                <div class="relative w-full sm:w-64">
-                    <input type="text" x-model="search" placeholder="بحث باسم الطفل..." class="w-full text-sm pl-4 pr-10 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none">
-                    <i class="fa-solid fa-magnifying-glass absolute right-3.5 top-3.5 text-slate-400"></i>
-                </div>
-            </div>
-            
-            <div class="overflow-x-auto min-h-[300px]">
-                <table class="w-full text-sm text-right">
-                    <thead class="text-xs text-slate-500 bg-slate-50 uppercase rounded-t-xl">
-                        <tr>
-                            <th scope="col" class="px-6 py-4 rounded-tr-xl font-bold">اسم الطفل</th>
-                            <th scope="col" class="px-6 py-4 font-bold">تاريخ آخر جلسة حضرها</th>
-                            <th scope="col" class="px-6 py-4 rounded-tl-xl font-bold">عدد أيام الغياب</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <template x-for="absence in paginatedData" :key="absence.child_name">
-                            <tr class="bg-white border-b border-slate-100 hover:bg-slate-50">
-                                <td class="px-6 py-4 font-bold text-slate-800" x-text="absence.child_name"></td>
-                                <td class="px-6 py-4 text-slate-500" x-text="absence.last_session_date"></td>
-                                <td class="px-6 py-4 font-bold" :class="absence.days_absent === -1 || absence.days_absent > 14 ? 'text-rose-600' : 'text-amber-600'" x-text="absence.days_absent === -1 ? 'لم يحضر أبداً' : absence.days_absent + ' يوم'"></td>
-                            </tr>
-                        </template>
-                        <tr x-show="paginatedData.length === 0">
-                            <td colspan="3" class="px-6 py-8 text-center text-slate-500">
-                                لا يوجد بيانات غياب مطابقة للبحث
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <!-- Pagination Controls -->
-            <div class="mt-4 flex items-center justify-between" x-show="totalPages > 1">
-                <span class="text-xs text-slate-500 font-bold">صفحة <span x-text="currentPage"></span> من <span x-text="totalPages"></span></span>
-                <div class="flex items-center gap-2">
-                    <button @click="prevPage()" :disabled="currentPage === 1" class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all" :class="currentPage === 1 ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-slate-800 text-white hover:bg-slate-700'">السابق</button>
-                    <button @click="nextPage()" :disabled="currentPage === totalPages" class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all" :class="currentPage === totalPages ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-slate-800 text-white hover:bg-slate-700'">التالي</button>
-                </div>
-            </div>
-
-        </div>
-    </div>
-
-    <!-- Expenses by Category -->
-    <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 mt-6">
-        <div class="flex items-center gap-3 mb-6">
-            <div class="w-10 h-10 bg-teal-50 rounded-xl flex items-center justify-center text-teal-500">
-                <i class="fa-solid fa-list-check"></i>
-            </div>
-            <h2 class="text-lg font-bold text-slate-800">تفصيل المصروفات حسب التصنيف للفترة</h2>
-        </div>
-        
-        @if($expensesByCategory->count() > 0)
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            @foreach($expensesByCategory as $expenseItem)
-            <div class="flex justify-between items-center p-4 bg-slate-50 rounded-2xl border border-slate-100">
-                <span class="font-bold text-slate-700 text-sm">{{ $expenseItem->category }}</span>
-                <span class="text-lg font-black text-rose-600">{{ number_format($expenseItem->total, 2) }} {{ $settings['currency'] }}</span>
-            </div>
-            @endforeach
-        </div>
-        @else
-        <div class="text-center py-8">
-            <p class="text-slate-500 text-sm">لا توجد مصروفات مسجلة خلال هذه الفترة.</p>
-        </div>
-        @endif
-    </div>
-
-</div>
+<div id="reportsRoot" class="space-y-5"></div>
 
 @push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
-    document.addEventListener('DOMContentLoaded', function() {
-        const ctx = document.getElementById('financialChart');
-        if (ctx) {
-            const chartDates = @json($chartDates);
-            const chartIncomes = @json($chartIncomes);
-            const chartExpenses = @json($chartExpenses);
+(() => {
+const REAL = @json($reportData);
+const TODAY = REAL.today;
+const CUR_YEAR = REAL.year;
+const CURRENCY = REAL.currency || 'ج.م';
+const root = document.getElementById('reportsRoot');
+const C = { a: getComputedStyle(document.documentElement).getPropertyValue('--tk-primary').trim() || '#6C43E0', b: '#D9542B', c: '#0F8F6E' };
+const day = s => new Date(s + 'T12:00:00');
+const daysSince = s => Math.round((day(TODAY) - day(s)) / 864e5);
+const sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
+const num = n => Math.round(n).toLocaleString('en-US');
+const egp = n => num(n) + ' ' + CURRENCY;
+const pct = (a, b) => (b ? Math.round((a / b) * 100) + '%' : '—');
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const DOW = ['الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 
-            new Chart(ctx, {
-                type: 'line',
-                data: {
-                    labels: chartDates,
-                    datasets: [
-                        {
-                            label: 'الإيرادات',
-                            data: chartIncomes,
-                            borderColor: '#10b981', // emerald-500
-                            backgroundColor: 'rgba(16, 185, 129, 0.1)',
-                            borderWidth: 3,
-                            fill: true,
-                            tension: 0.4
-                        },
-                        {
-                            label: 'المصروفات',
-                            data: chartExpenses,
-                            borderColor: '#f43f5e', // rose-500
-                            backgroundColor: 'rgba(244, 63, 94, 0.1)',
-                            borderWidth: 3,
-                            fill: true,
-                            tension: 0.4
-                        }
-                    ]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    interaction: {
-                        mode: 'index',
-                        intersect: false,
-                    },
-                    plugins: {
-                        legend: {
-                            labels: { font: { family: "'Cairo', sans-serif", weight: 'bold' } }
-                        },
-                        tooltip: {
-                            titleFont: { family: "'Cairo', sans-serif" },
-                            bodyFont: { family: "'Cairo', sans-serif" }
-                        }
-                    },
-                    scales: {
-                        y: {
-                            beginAtZero: true,
-                            grid: { color: 'rgba(0,0,0,0.05)' },
-                            ticks: { font: { family: "'Cairo', sans-serif" } }
-                        },
-                        x: {
-                            grid: { display: false },
-                            ticks: { font: { family: "'Cairo', sans-serif" } }
-                        }
-                    }
-                }
-            });
+/* بيانات توضيحية لمعاينة شكل التقرير فقط */
+function demoData() {
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  const therapists = ['أ', 'ب', 'ج', 'د'].map((l, i) => ({ name: 'أخصائي ' + l, salary_type: 'fixed', salary: [4200, 3800, 3500, 3000][i], session_rate: 0 }));
+  const dx = ['تأخر لغوي', 'تأخر لغوي', 'تأخر لغوي', 'ADHD', 'ADHD', 'طيف التوحد', 'تلعثم', 'صعوبات نطق', 'صعوبات نطق'];
+  const children = Array.from({ length: 42 }, (_, i) => ({
+    name: 'طفل ' + (i + 1), dx: pick(dx), gender: rnd() < .68 ? 'ذكر' : 'أنثى', age: 3 + Math.floor(rnd() * 8),
+    joined: Math.floor(rnd() * 12), th: pick(therapists).name, lastSeen: null
+  }));
+  const sessions = [], invoices = [], expenses = [];
+  const curMonthIdx = day(TODAY).getMonth();
+  const curDayNum = day(TODAY).getDate();
+  for (let m = 0; m <= curMonthIdx; m++) {
+    const active = children.filter(c => c.joined <= m);
+    const maxD = m === curMonthIdx ? Math.min(28, curDayNum) : 28;
+    for (let d = 1; d <= maxD; d++) {
+      const date = `${CUR_YEAR}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const w = day(date).getDay();
+      if (w === 5 || !active.length) continue;
+      const n = Math.round(2 + m / 2 + rnd() * 3);
+      for (let k = 0; k < n; k++) {
+        const c = pick(active), r = rnd();
+        const status = r < .79 ? 'حضور' : r < .89 ? 'اعتذار الأهل' : r < .93 ? 'اعتذار الأخصائي' : 'غياب';
+        sessions.push({ date, child: c.name, th: c.th, status, type: pick(['تخاطب', 'تخاطب', 'تخاطب', 'تكامل حسي', 'مهارات']),
+          room: rnd() < .56 ? 'غرفة التخاطب 1' : 'غرفة التخاطب 2', hour: pick([10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19]) });
+        if (status === 'حضور') {
+          c.lastSeen = date;
+          const p = rnd();
+          invoices.push({ date, child: c.name, parent: 'ولي أمر ' + c.name, th: c.th, total: 250, paid: p < .86 ? 250 : p < .92 ? 125 : 0 });
         }
+      }
+    }
+    const md = `${CUR_YEAR}-${String(m + 1).padStart(2, '0')}-01`;
+    [['إيجار', 6000], ['مرافق', 900 + rnd() * 500], ['أدوات وألعاب', 300 + rnd() * 900], ['تسويق', 400 + rnd() * 800]]
+      .forEach(([cat, v]) => expenses.push({ date: md, cat, amount: Math.round(v) }));
+  }
+  return { therapists, employeesMonthlySalary: 0, children, sessions, invoices, expenses, notes: { total: 96, pending: 11, urgent: 7, replied: 85 }, waiting: 6 };
+}
+
+// الافتراضي: بيانات المركز الحقيقية من الباك إند
+const state = { mode: 'real', period: 'all', th: '', view: 'overview', aiLoading: false, aiText: '', aiError: '', aiQuota: false, aiMeta: '' };
+let data;
+
+function isoDate(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function range() {
+  const now = day(TODAY);
+  const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+  if (state.period === 'month') {
+    const curStart = isoDate(new Date(y, m, 1));
+    const prevStart = isoDate(new Date(y, m - 1, 1));
+    const prevEnd = isoDate(new Date(y, m - 1, Math.min(d, new Date(y, m, 0).getDate())));
+    return [curStart, TODAY, prevStart, prevEnd];
+  }
+  if (state.period === 'quarter') {
+    const qm = Math.floor(m / 3) * 3;
+    const curStart = isoDate(new Date(y, qm, 1));
+    const prevStart = isoDate(new Date(y, qm - 3, 1));
+    const prevEnd = isoDate(new Date(y, qm - 1, Math.min(d, new Date(y, qm, 0).getDate())));
+    return [curStart, TODAY, prevStart, prevEnd];
+  }
+  if (state.period === 'year') {
+    return [`${y}-01-01`, TODAY, `${y - 1}-01-01`, `${y - 1}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`];
+  }
+  return ['0000', TODAY, null, null];
+}
+
+function therapistCost(t, sessList) {
+  const thSess = sessList.filter(x => x.th === t.name);
+  if (t.salary_type === 'per_session') {
+    const att = thSess.filter(x => x.status === 'حضور').length;
+    return att * (t.session_rate || 0);
+  }
+  const months = new Set(thSess.map(x => x.date.slice(0, 7))).size;
+  return (t.salary || 0) * months;
+}
+
+function compute(from, to) {
+  const ok = x => x.date >= from && x.date <= to && (!state.th || x.th === state.th);
+  const s = data.sessions.filter(ok), inv = data.invoices.filter(ok);
+  const exp = data.expenses.filter(x => x.date >= from && x.date <= to);
+  const billed = sum(inv, i => i.total), collected = sum(inv, i => i.paid);
+  const months = new Set(s.map(x => x.date.slice(0, 7))).size;
+  const activeTh = data.therapists.filter(t => !state.th || t.name === state.th);
+  const thSalaries = sum(activeTh, t => therapistCost(t, s));
+  const empSalaries = !state.th ? (data.employeesMonthlySalary || 0) * months : 0;
+  const salaries = thSalaries + empSalaries;
+  const spent = sum(exp, e => e.amount);
+  const attended = s.filter(x => x.status === 'حضور').length;
+  return { s, inv, exp, billed, collected, spent, salaries, attended, net: collected - spent - salaries };
+}
+
+/* ---------- عناصر العرض ---------- */
+const card = (title, body, note = '') =>
+  `<div class="tk-card"><div><h2 class="text-[20px] font-extrabold text-[#221A45] m-0">${title}</h2>${note ? `<p class="text-[13px] text-[#55507A] mt-0.5">${note}</p>` : ''}</div>${body}</div>`;
+const none = '<p class="text-center py-7 text-[#55507A] text-sm font-semibold">لا توجد بيانات في هذه الفترة</p>';
+
+function kpi(label, value, now, before, note, lowerIsBetter) {
+  let delta = note || '';
+  if (before) {
+    const d = Math.round(((now - before) / Math.abs(before)) * 100);
+    const good = lowerIsBetter ? d <= 0 : d >= 0;
+    delta = `<span class="tk-tag ${good ? 'ok' : 'bad'}">${d >= 0 ? '▲' : '▼'} ${Math.abs(d)}%</span> عن الفترة السابقة`;
+  }
+  return `<div class="r-kpi"><span class="r-klbl">${label}</span><b>${value}</b><small>${delta}</small></div>`;
+}
+
+function bars(rows, fmt = num, color = C.a) {
+  const max = Math.max(0, ...rows.map(r => r[1]));
+  if (!max) return none;
+  return '<div class="r-bars">' + rows.map(([l, v]) =>
+    `<div class="r-bar" data-tip="${esc(l)}: ${fmt(v)}" tabindex="0"><span class="truncate font-semibold text-[#221A45]">${esc(l)}</span><i><em style="width:${(v / max) * 100}%;background:${color}"></em></i><strong class="text-[#221A45]">${fmt(v)}</strong></div>`).join('') + '</div>';
+}
+
+const table = (head, rows) => rows.length
+  ? `<div class="overflow-x-auto"><table class="tk-table min-w-[640px]"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+  : none;
+
+const group = (list, key, val = () => 1) => {
+  const m = new Map();
+  list.forEach(x => m.set(key(x), (m.get(key(x)) || 0) + val(x)));
+  return [...m].sort((a, b) => b[1] - a[1]);
+};
+
+function monthly(cur) {
+  const keys = [...new Set([...cur.inv, ...cur.exp, ...cur.s].map(x => x.date.slice(0, 7)))].sort();
+  if (!keys.length) return none;
+  const series = [['المحصّل', C.a, k => sum(cur.inv.filter(i => i.date.startsWith(k)), i => i.paid)]];
+  if (!state.th) {
+    series.push(['المصروفات + المرتبات', C.b, k => {
+      const mSess = cur.s.filter(s => s.date.startsWith(k));
+      const mExp = sum(cur.exp.filter(e => e.date.startsWith(k)), e => e.amount);
+      const mSal = mSess.length
+        ? sum(data.therapists, t => therapistCost(t, mSess)) + (data.employeesMonthlySalary || 0)
+        : 0;
+      return mExp + mSal;
+    }]);
+  }
+  const vals = keys.map(k => series.map(s => s[2](k)));
+  const max = Math.max(1, ...vals.flat());
+  const legend = series.map(s => `<span><i style="background:${s[1]}"></i>${s[0]}</span>`).join('');
+  const cols = keys.map((k, i) => {
+    const mName = MONTHS[+k.slice(5) - 1] + (keys.some(x => x.slice(0, 4) !== k.slice(0, 4)) ? ' ' + k.slice(2, 4) : '');
+    return `<div class="r-col">${series.map((s, j) => `<em tabindex="0" data-tip="${mName} - ${s[0]}: ${egp(vals[i][j])}" style="height:${(vals[i][j] / max) * 100}%;background:${s[1]}"></em>`).join('')}<span>${mName}</span></div>`;
+  }).join('');
+  return `<div class="r-legend">${legend}</div><p class="text-[13px] text-[#55507A]">أعلى قيمة على المقياس: ${egp(max)}</p><div class="overflow-x-auto"><div class="r-cols">${cols}</div></div>
+    <details><summary>عرض كجدول</summary>${table(['الشهر', ...series.map(s => s[0])], keys.map((k, i) => [MONTHS[+k.slice(5) - 1] + ' ' + k.slice(0, 4), ...vals[i].map(egp)]))}</details>`;
+}
+
+function heatmap(s) {
+  if (!s.length) return none;
+  const hours = [...new Set(s.map(x => x.hour))].sort((a, b) => a - b);
+  const count = (w, h) => s.filter(x => day(x.date).getDay() === w && x.hour === h).length;
+  const days = [6, 0, 1, 2, 3, 4];
+  const max = Math.max(1, ...days.flatMap(w => hours.map(h => count(w, h))));
+  return `<div class="overflow-x-auto"><div class="r-heat" style="grid-template-columns:70px repeat(${hours.length},minmax(46px,1fr))"><span></span>${hours.map(h => `<span class="font-bold text-[#55507A]">${h}:00</span>`).join('')}${days.map(w => `<span class="font-bold text-[#3C1F94]">${DOW[w]}</span>` + hours.map(h => {
+    const v = count(w, h), k = v / max;
+    return `<b tabindex="0" data-tip="${DOW[w]} ${h}:00 - ${v} جلسة" style="background:rgba(108,67,224,${.08 + k * .92});color:${k > .65 ? '#fff' : '#221A45'}">${v}</b>`;
+  }).join('')).join('')}</div></div>`;
+}
+
+function aging(inv) {
+  const buckets = [['0 - 30 يوم', 0], ['31 - 60 يوم', 0], ['61 - 90 يوم', 0], ['أكثر من 90 يوم', 0]];
+  inv.forEach(i => { if (i.total > i.paid) buckets[Math.min(3, Math.max(0, Math.ceil(daysSince(i.date) / 30) - 1))][1] += i.total - i.paid; });
+  return buckets;
+}
+
+/* ---------- الأقسام ---------- */
+function views(cur, prev) {
+  const all = data.invoices.filter(i => !state.th || i.th === state.th);
+  const debt = sum(all, i => Math.max(0, i.total - i.paid));
+  const oldDebt = sum(all.filter(i => daysSince(i.date) > 60), i => Math.max(0, i.total - i.paid));
+  const kids = data.children.filter(c => !state.th || c.th === state.th || data.invoices.some(i => i.th === state.th && i.child === c.name));
+  const atRisk = kids.filter(c => !c.lastSeen || daysSince(c.lastSeen) > 30);
+  const by = st => cur.s.filter(x => x.status === st).length;
+
+  const insights = [];
+  if (debt) insights.push(['warn', `ديون قائمة ${egp(debt)}، منها ${pct(oldDebt, debt)} أقدم من 60 يوم.`, 'ابدأ المتابعة بأقدم الفواتير.']);
+  if (cur.billed) insights.push([cur.collected / cur.billed < .85 ? 'bad' : 'ok', `نسبة التحصيل ${pct(cur.collected, cur.billed)} من قيمة الفواتير.`, cur.collected / cur.billed < .85 ? 'فكّر في الدفع قبل الجلسة أو نظام الباقات.' : 'التحصيل في وضع جيد.']);
+  if (atRisk.length) insights.push(['bad', `${atRisk.length} طفل بدون حضور مسجل من أكثر من 30 يوم.`, 'كلّم أولياء الأمور قبل ما ينقطعوا.']);
+  if (cur.s.length) {
+    const d = group(cur.s, x => day(x.date).getDay());
+    insights.push(['ok', `أزحم يوم ${DOW[d[0][0]]} وأهدى يوم ${DOW[d.at(-1)[0]]}.`, 'وجّه الحجوزات الجديدة للأيام الهادية.']);
+    insights.push([by('اعتذار الأخصائي') / cur.s.length > .03 ? 'warn' : 'ok', `اعتذارات الأخصائيين ${pct(by('اعتذار الأخصائي'), cur.s.length)} من الجلسات.`, 'جهّز أخصائي بديل للأيام المتكررة.']);
+  } else {
+    insights.push(['warn', 'مفيش سجلات حضور جلسات في الفترة دي.', 'سجّل حالة كل جلسة عشان تقارير التشغيل تشتغل.']);
+  }
+  if (data.notes.pending) insights.push(['bad', `${data.notes.pending} ملاحظة من الأهل لسه من غير رد.`, 'حدد مسؤول ومهلة رد 24 ساعة.']);
+
+  const thRows = data.therapists.filter(t => !state.th || t.name === state.th).map(t => {
+    const s = cur.s.filter(x => x.th === t.name), inv = cur.inv.filter(x => x.th === t.name);
+    const rev = sum(inv, i => i.paid);
+    const cost = therapistCost(t, s);
+    return {
+      name: t.name,
+      n: s.length,
+      att: s.filter(x => x.status === 'حضور').length,
+      sorry: s.filter(x => x.status === 'اعتذار الأخصائي').length,
+      kids: new Set([...s, ...inv].map(x => x.child)).size,
+      rev,
+      cost
+    };
+  }).sort((a, b) => b.rev - a.rev);
+
+  const notCompare = !prev;
+  const p = prev || {};
+  const insightLbl = { ok: '✓ جيد', warn: '! انتبه', bad: '‼ عاجل' };
+  return {
+    overview: `<div class="r-kpis">
+      ${kpi('المحصّل', egp(cur.collected), cur.collected, p.collected)}
+      ${kpi('صافي الربح', state.th ? '—' : egp(cur.net), cur.net, state.th ? 0 : p.net, state.th ? 'لا يُحسب لأخصائي واحد' : cur.salaries ? 'المحصّل − المصروفات − المرتبات' : 'لم تُخصم مرتبات: لا توجد جلسات مسجلة')}
+      ${kpi('الديون القائمة', egp(debt), 0, 0, 'كل الفترات')}
+      ${kpi('الجلسات', num(cur.s.length), cur.s.length, p.s && p.s.length)}
+      ${kpi('نسبة الحضور', pct(cur.attended, cur.s.length), 0, 0, notCompare ? '' : 'من كل الجلسات')}
+      ${kpi('أطفال محتاجين متابعة', num(atRisk.length), 0, 0, `من ${kids.length} طفل`)}
+    </div>
+    ${card('أهم الاستنتاجات والإجراءات', '<ul class="r-insights">' + insights.map(i => `<li class="${i[0]}"><strong>${insightLbl[i[0]]}</strong><div>${i[1]}<small>${i[2]}</small></div></li>`).join('') + '</ul>')}
+    ${card('الإيراد المحصّل مقابل التكاليف', monthly(cur))}`,
+
+    money: `<div class="r-kpis">
+      ${kpi('قيمة الفواتير', egp(cur.billed), cur.billed, p.billed)}
+      ${kpi('نسبة التحصيل', pct(cur.collected, cur.billed), 0, 0, `${num(cur.inv.length)} فاتورة`)}
+      ${kpi('المصروفات', state.th ? '—' : egp(cur.spent), cur.spent, state.th ? 0 : p.spent, '', true)}
+      ${kpi('المرتبات (تقديرية)', egp(cur.salaries), cur.salaries, p.salaries, '', true)}
+      ${kpi('متوسط الفاتورة', cur.inv.length ? egp(cur.billed / cur.inv.length) : '—', 0, 0)}
+      ${kpi('هامش الربح', state.th ? '—' : pct(cur.net, cur.collected), 0, 0)}
+    </div>
+    ${card('الإيراد المحصّل مقابل التكاليف', monthly(cur))}
+    <div class="r-grid2">
+      ${card('أعمار الديون', bars(aging(all), egp, C.b), 'كل الفواتير غير المسددة')}
+      ${card('المصروفات حسب البند', state.th ? none : bars(group(cur.exp, e => e.cat, e => e.amount), egp))}
+    </div>
+    ${card('أكبر المديونين', table(['ولي الأمر', 'المستحق', 'أقدم فاتورة'], group(all.filter(i => i.total > i.paid), i => i.parent, i => i.total - i.paid).slice(0, 8).map(([n, v]) => [esc(n), egp(v), Math.max(...all.filter(i => i.parent === n && i.total > i.paid).map(i => daysSince(i.date))) + ' يوم'])))}`,
+
+    ops: `<div class="r-kpis">
+      ${['حضور', 'غياب', 'اعتذار الأهل', 'اعتذار الأخصائي'].map(st => kpi(st, num(by(st)), 0, 0, pct(by(st), cur.s.length) + ' من الجلسات')).join('')}
+      ${kpi('قائمة الانتظار', num(data.waiting), 0, 0, 'الآن')}
+    </div>
+    ${card('خريطة الزحمة: اليوم والساعة', heatmap(cur.s), 'اللون الأغمق يعني جلسات أكتر')}
+    <div class="r-grid2">
+      ${card('الجلسات حسب النوع', bars(group(cur.s, x => x.type)))}
+      ${card('الجلسات حسب الغرفة', bars(group(cur.s, x => x.room)))}
+    </div>`,
+
+    team: `${card('أداء الأخصائيين', table(['الأخصائي', 'الأطفال', 'الجلسات', 'الحضور', 'اعتذاراته', 'المحصّل', 'المرتب', 'الهامش'],
+        thRows.map(t => [esc(t.name), t.kids, t.n, pct(t.att, t.n), t.sorry, egp(t.rev), egp(t.cost), `<span class="tk-tag ${t.rev >= t.cost ? 'ok' : 'bad'}">${egp(t.rev - t.cost)}</span>`])), 'الهامش = المحصّل من جلساته − مرتبه')}
+    <div class="r-grid2">
+      ${card('المحصّل لكل أخصائي', bars(thRows.map(t => [t.name, t.rev]), egp))}
+      ${card('الجلسات لكل أخصائي', bars(thRows.map(t => [t.name, t.n])))}
+    </div>`,
+
+    kids: `<div class="r-kpis">
+      ${kpi('إجمالي الأطفال', num(kids.length), 0, 0)}
+      ${kpi('حضروا آخر 30 يوم', num(kids.length - atRisk.length), 0, 0, pct(kids.length - atRisk.length, kids.length))}
+      ${kpi('متوسط الجلسات للطفل', cur.s.length ? (cur.s.length / new Set(cur.s.map(x => x.child)).size).toFixed(1) : '—', 0, 0, 'في الفترة المختارة')}
+    </div>
+    <div class="r-grid2">
+      ${card('حسب التشخيص', bars(group(kids, c => c.dx)))}
+      ${card('حسب النوع', bars(group(kids, c => c.gender)))}
+      ${card('حسب العمر', kids.some(c => c.age !== null && c.age !== undefined) ? bars([['3 - 4 سنوات', 0, 4], ['5 - 6 سنوات', 5, 6], ['7 - 8 سنوات', 7, 8], ['9 سنوات فأكثر', 9, 99]].map(([l, a, b]) => [l, kids.filter(c => c.age !== null && c.age >= a && c.age <= b).length])) : '<p class="text-center py-6 text-[#55507A] text-sm">أعمار الأطفال محتاجة مراجعة في السيستم</p>')}
+      ${card('أطفال جدد كل شهر', kids.some(c => c.joined != null) ? bars(MONTHS.map((m, i) => [m, kids.filter(c => c.joined === i).length])) : '<p class="text-center py-6 text-[#55507A] text-sm">لا توجد تسجيلات جديدة هذه السنة</p>', 'سنة ' + CUR_YEAR)}
+    </div>
+    ${card('معرضين للانقطاع', table(['الطفل', 'التشخيص', 'آخر حضور', 'أيام الغياب'], atRisk.map(c => [esc(c.name), esc(c.dx), c.lastSeen || '—', `<span class="tk-tag bad">${c.lastSeen ? daysSince(c.lastSeen) + ' يوم' : 'لم يحضر'}</span>`])), 'أكثر من 30 يوم بدون حضور')}`,
+
+    comms: `<div class="r-kpis">
+      ${kpi('كل الملاحظات', num(data.notes.total), 0, 0, 'كل الفترات')}
+      ${kpi('تم الرد', num(data.notes.replied), 0, 0, 'نسبة الرد ' + pct(data.notes.replied, data.notes.total))}
+      ${kpi('بانتظار الرد', num(data.notes.pending), 0, 0)}
+      ${kpi('مصنفة عاجلة', num(data.notes.urgent), 0, 0)}
+    </div>
+    ${card('حالة الردود', bars([['تم الرد', data.notes.replied], ['بانتظار الرد', data.notes.pending]]))}`
+  };
+}
+
+const TABS = [['overview', 'نظرة عامة'], ['money', 'المالية'], ['ops', 'التشغيل'], ['team', 'الأخصائيين'], ['kids', 'الأطفال'], ['comms', 'تواصل الأهل']];
+const option = (v, label, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(label)}</option>`;
+
+function render() {
+  data = state.mode === 'demo' ? demoData() : REAL;
+  const [from, to, pf, pt] = range();
+  const cur = compute(from, to);
+  const before = pf && compute(pf, pt);
+  const v = views(cur, before && (before.s.length || before.inv.length) ? before : null);
+  root.innerHTML = `
+    <div class="tk-head">
+      <div>
+        <h1>التقارير والتحليلات</h1>
+        <p>${from === '0000' ? 'كل الفترات' : 'من ' + from} حتى ${to}</p>
+      </div>
+      <div class="flex flex-wrap gap-2 r-actions">
+        <button type="button" class="tk-btn" id="rAiInsights" style="background:linear-gradient(135deg,#12C2A0,var(--tk-primary));color:#fff" ${state.aiLoading ? 'disabled' : ''}>
+          <i class="fa-solid ${state.aiLoading ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'}"></i>
+          <span>${state.aiLoading ? 'جاري التحليل...' : 'تحليل ذكي لأداء المركز (AI)'}</span>
+        </button>
+        <button type="button" class="tk-btn sun" id="rPrint">طباعة / PDF</button>
+        <button type="button" class="tk-btn white" id="rCsv">تصدير Excel (CSV)</button>
+      </div>
+    </div>
+
+    ${(state.aiText || state.aiError) ? `
+    <div class="tk-card space-y-3" style="border:2px solid ${state.aiError ? (state.aiQuota ? '#F59E0B' : '#F43F5E') : 'var(--tk-primary-border)'}">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 font-extrabold text-sm">
+          <i class="fa-solid ${state.aiError ? (state.aiQuota ? 'fa-battery-empty text-amber-600' : 'fa-triangle-exclamation text-rose-600') : 'fa-wand-magic-sparkles'}" style="${state.aiError ? '' : 'color:var(--tk-primary)'}"></i>
+          <span>${state.aiError ? 'تنبيه الذكاء الاصطناعي' : 'التحليل التنفيذي الذكي (Gemini AI)'}</span>
+        </div>
+        <div class="flex items-center gap-2">
+          ${state.aiMeta ? `<span class="tk-tag font-mono text-[11px]">${esc(state.aiMeta)}</span>` : ''}
+          <button type="button" class="tk-btn soft sm" id="rAiClose">إخفاء</button>
+        </div>
+      </div>
+      ${state.aiError
+        ? `<div class="text-xs font-bold ${state.aiQuota ? 'text-amber-800' : 'text-rose-700'}">${esc(state.aiError)}</div>`
+        : `<div class="text-sm leading-relaxed space-y-1.5">${formatAiMd(state.aiText)}</div>`
+      }
+    </div>` : ''}
+
+    <div class="flex flex-wrap gap-2.5 items-center r-filters">
+      <select class="tk-field" id="rMode" aria-label="مصدر البيانات">
+        ${option('real', 'بيانات مركزك الحقيقية', state.mode)}
+        ${option('demo', 'بيانات توضيحية (للمعاينة)', state.mode)}
+      </select>
+      <select class="tk-field" id="rPeriod" aria-label="الفترة">
+        ${[['all', 'كل الفترات'], ['month', 'هذا الشهر'], ['quarter', 'آخر ربع'], ['year', 'سنة ' + CUR_YEAR]].map(o => option(o[0], o[1], state.period)).join('')}
+      </select>
+      <select class="tk-field" id="rTh" aria-label="الأخصائي">
+        ${option('', 'كل الأخصائيين', state.th)}
+        ${data.therapists.map(t => option(t.name, t.name, state.th)).join('')}
+      </select>
+    </div>
+
+    ${state.mode === 'demo' ? '<p class="r-demo">⚠ الأرقام دي توضيحية لمعاينة شكل التقرير، ومش أرقام مركزك الحقيقية.</p>' : ''}
+
+    <div class="r-subtabs">
+      ${TABS.map(([id, l]) => `<button type="button" data-view="${id}" class="${id === state.view ? 'on' : ''}">${l}</button>`).join('')}
+    </div>
+
+    ${TABS.map(([id]) => `<div class="r-view" data-id="${id}"${id === state.view ? '' : ' hidden'}>${v[id]}</div>`).join('')}
+  `;
+}
+
+function exportCsv() {
+  const [from, to] = range();
+  const cur = compute(from, to);
+  const rows = [
+    [state.mode === 'demo' ? 'بيانات توضيحية' : 'بيانات المركز'],
+    ['التاريخ', 'الطفل', 'ولي الأمر', 'الأخصائي', 'القيمة', 'المدفوع', 'الباقي'],
+    ...cur.inv.map(i => [i.date, i.child, i.parent, i.th, i.total, i.paid, Math.max(0, i.total - i.paid)])
+  ];
+  const cell = v => `"${String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(cell).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }));
+  a.download = `report-${TODAY}.csv`;
+  a.click();
+}
+
+root.addEventListener('change', e => {
+  if (e.target.id === 'rMode') { state.mode = e.target.value; state.th = ''; }
+  else if (e.target.id === 'rPeriod') state.period = e.target.value;
+  else if (e.target.id === 'rTh') state.th = e.target.value;
+  else return;
+  render();
+});
+
+function formatAiMd(raw) {
+  const s = esc(raw || '').replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  return s.split('\n').map(l => {
+    const t = l.trim();
+    if (!t) return '<div style="height:6px"></div>';
+    if (/^[-*•]\s+/.test(t)) return '<div style="padding-right:14px">• ' + t.replace(/^[-*•]\s+/, '') + '</div>';
+    return '<div>' + t + '</div>';
+  }).join('');
+}
+
+async function runAiReportInsights() {
+  if (state.aiLoading) return;
+  state.aiLoading = true;
+  state.aiError = '';
+  state.aiQuota = false;
+  render();
+  try {
+    const res = await fetch('{{ route('ai.reports.insights') }}', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content
+      },
+      body: JSON.stringify({ period: state.period })
     });
+    const json = await res.json();
+    if (!res.ok || !json.ok) {
+      state.aiError = json.message || 'تعذر إنشاء التحليل الذكي حالياً.';
+      state.aiQuota = !!json.quota_exhausted;
+      state.aiText = '';
+    } else {
+      state.aiText = json.insights || '';
+      state.aiMeta = (json.switched_from ? ('تبديل تلقائي إلى ' + json.model_used) : (json.model_used || '')) + (json.tokens ? (' • ' + json.tokens + ' توكن') : '');
+    }
+  } catch (err) {
+    state.aiError = 'تعذر الاتصال بالخادم لتوليد التحليل.';
+  } finally {
+    state.aiLoading = false;
+    render();
+  }
+}
+
+root.addEventListener('click', e => {
+  const aiBtn = e.target.closest && e.target.closest('#rAiInsights');
+  if (aiBtn) { runAiReportInsights(); return; }
+  if (e.target.id === 'rAiClose') { state.aiText = ''; state.aiError = ''; render(); return; }
+  if (e.target.id === 'rPrint') window.print();
+  if (e.target.id === 'rCsv') exportCsv();
+  const view = e.target.dataset.view;
+  if (view) {
+    state.view = view;
+    root.querySelectorAll('.r-view').forEach(x => (x.hidden = x.dataset.id !== view));
+    root.querySelectorAll('[data-view]').forEach(x => x.classList.toggle('on', x.dataset.view === view));
+  }
+});
+
+const tip = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'r-tip', hidden: true }));
+const show = e => {
+  const t = e.target.closest && e.target.closest('[data-tip]');
+  tip.hidden = !t;
+  if (!t) return;
+  tip.textContent = t.dataset.tip;
+  const r = t.getBoundingClientRect();
+  tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, r.left + r.width / 2 - tip.offsetWidth / 2)) + 'px';
+  tip.style.top = Math.max(8, r.top - tip.offsetHeight - 8) + 'px';
+};
+root.addEventListener('mouseover', show);
+root.addEventListener('focusin', show);
+root.addEventListener('mouseleave', () => (tip.hidden = true));
+root.addEventListener('focusout', () => (tip.hidden = true));
+addEventListener('scroll', () => (tip.hidden = true));
+
+render();
+})();
 </script>
 @endpush
 @endsection

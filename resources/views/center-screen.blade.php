@@ -237,21 +237,22 @@
                 },
 
                 startPolling() {
+                    // Snapshot current cache timestamp once on startup so we never swallow the FIRST new call
+                    fetch('/api/center-screen/notifications')
+                        .then(r => r.json())
+                        .then(d => {
+                            this.lastTimestamp = (d && d.timestamp) ? d.timestamp : Math.floor(Date.now() / 1000) - 1;
+                        })
+                        .catch(() => { this.lastTimestamp = Math.floor(Date.now() / 1000) - 1; });
+
                     setInterval(() => {
                         fetch('/api/center-screen/notifications')
                             .then(response => response.json())
                             .then(data => {
                                 if (data && data.timestamp && data.timestamp > this.lastTimestamp) {
-                                    if (this.lastTimestamp === 0) {
-                                        this.lastTimestamp = data.timestamp;
-                                    } else {
-                                        this.lastTimestamp = data.timestamp;
-                                        this.triggerNotification(data);
-                                        // تحديث القائمة فوراً عند ظهور نداء جديد
-                                        setTimeout(() => this.fetchWaitlist(), 1000);
-                                    }
-                                } else if (data && this.lastTimestamp === 0) {
                                     this.lastTimestamp = data.timestamp;
+                                    this.triggerNotification(data);
+                                    setTimeout(() => this.fetchWaitlist(), 1000);
                                 }
                             })
                             .catch(error => console.error('Error fetching notifications:', error));
@@ -263,17 +264,22 @@
                         this.notificationText1 = `حان دور البطل: <span class="text-yellow-300">${data.child_name}</span>`;
                         this.notificationText2 = `للدخول لجلسة الأخصائي: <span class="text-white">${data.specialist_name}</span>`;
                         let speechText = `حَانَ دَوْرُ البَطَل ${data.child_name}، لِلدُخُولِ لِجَلْسَةِ الأَخِصَّائِي ${data.specialist_name}.`;
-                        
+
                         this.showingNotification = true;
                         this.playDing();
 
-                        setTimeout(() => {
-                            this.speakArabic(speechText);
-                        }, 1000);
+                        setTimeout(() => { this.speakArabic(speechText); }, 1000);
+                        setTimeout(() => { this.showingNotification = false; }, 20000);
+                    } else if (data && data.type === 'session_finished') {
+                        this.notificationText1 = `انتهت جلسة البطل: <span class="text-yellow-300">${data.child_name}</span>`;
+                        this.notificationText2 = `مع الأخصائي: <span class="text-white">${data.specialist_name}</span>`;
+                        let speechText = `انْتَهَت جَلْسَةُ البَطَل ${data.child_name} مَعَ الأَخِصَّائِي ${data.specialist_name}.`;
 
-                        setTimeout(() => {
-                            this.showingNotification = false;
-                        }, 20000);
+                        this.showingNotification = true;
+                        this.playDing();
+
+                        setTimeout(() => { this.speakArabic(speechText); }, 1000);
+                        setTimeout(() => { this.showingNotification = false; }, 15000);
                     }
                 },
 

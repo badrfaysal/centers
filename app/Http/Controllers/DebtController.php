@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Invoice;
+use App\Models\AuditLog;
 use Illuminate\Http\Request;
 
 class DebtController extends Controller
@@ -49,8 +50,13 @@ class DebtController extends Controller
             'amount' => 'required|numeric|min:0.01|max:' . $invoice->remaining_amount,
         ]);
 
-        $newPaid      = $invoice->paid_amount + $request->amount;
-        $newRemaining = $invoice->net_amount - $newPaid;
+        $oldPaid = (float) $invoice->paid_amount;
+        $oldRemaining = (float) $invoice->remaining_amount;
+        $oldStatus = $invoice->payment_status;
+        $payNow = round((float) $request->amount, 2);
+
+        $newPaid      = round($oldPaid + $payNow, 2);
+        $newRemaining = round((float) $invoice->net_amount - $newPaid, 2);
 
         if ($newRemaining <= 0) {
             $newRemaining = 0;
@@ -59,10 +65,36 @@ class DebtController extends Controller
             $paymentStatus = 'partial';
         }
 
-        $invoice->update([
-            'paid_amount'      => $newPaid,
-            'remaining_amount' => $newRemaining,
-            'payment_status'   => $paymentStatus,
+        Invoice::withoutActivityLogging(function () use ($invoice, $newPaid, $newRemaining, $paymentStatus) {
+            $invoice->update([
+                'paid_amount'      => $newPaid,
+                'remaining_amount' => $newRemaining,
+                'payment_status'   => $paymentStatus,
+            ]);
+        });
+
+        AuditLog::create([
+            'user_id'    => auth()->id(),
+            'action'     => 'payment',
+            'model_type' => Invoice::class,
+            'model_id'   => $invoice->id,
+            'old_values' => [
+                'invoice_number'   => $invoice->invoice_number,
+                'child_name'       => $invoice->child_name,
+                'paid_amount'      => $oldPaid,
+                'remaining_amount' => $oldRemaining,
+                'payment_status'   => $oldStatus,
+            ],
+            'new_values' => [
+                'invoice_number'   => $invoice->invoice_number,
+                'child_name'       => $invoice->child_name,
+                'paid_now'         => $payNow,
+                'paid_amount'      => $newPaid,
+                'remaining_amount' => $newRemaining,
+                'payment_status'   => $paymentStatus,
+            ],
+            'ip_address' => $request->ip(),
+            'user_agent' => $request->userAgent(),
         ]);
 
         return redirect()->route('debts.index')

@@ -1,38 +1,34 @@
 @extends('layouts.app')
 @section('title', 'التمارين المنزلية: ' . $child->name)
 @section('content')
-<div class="container mx-auto px-4 py-8 max-w-5xl" x-data="{ tab: 'new' }">
-    <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-8">
-        <div class="flex items-center gap-4">
-            <a href="{{ route('parent.portal', $child->code) }}" class="text-gray-500 hover:text-emerald-600 transition">
-                <i class="fa-solid fa-arrow-right text-xl"></i>
-            </a>
-            <div>
-                <h1 class="text-3xl font-black text-slate-800 flex items-center gap-3">
-                    <i class="fa-solid fa-house-chimney-medical text-emerald-600"></i>
-                    التمارين المنزلية
-                </h1>
-                <p class="text-slate-500 mt-1 text-sm font-semibold">تابع تدريبات النطق الخاصة بطفلك وتفاعل مع الأخصائي</p>
-            </div>
+<div class="space-y-5" x-data="{ tab: 'new' }">
+    <div class="tk-head">
+        <div>
+            <h1>التمارين المنزلية</h1>
+            <p>تابع تدريبات النطق الخاصة بطفلك وتفاعل مع الأخصائي</p>
         </div>
+        <a href="{{ route('parent.portal', $child->code) }}" class="tk-btn white">
+            <i class="fa-solid fa-arrow-right text-xs"></i>
+            <span>العودة للبوابة</span>
+        </a>
     </div>
 
     <!-- Tabs Header -->
-    <div class="flex items-center gap-4 mb-6 border-b border-slate-200">
-        <button @click="tab = 'new'" 
-                :class="tab === 'new' ? 'border-emerald-600 text-emerald-700 font-bold' : 'border-transparent text-slate-500 hover:text-slate-700 font-medium'"
-                class="pb-3 px-2 border-b-4 transition text-lg flex items-center gap-2">
-            تمارين جديدة / قيد المتابعة
+    <div class="flex flex-wrap items-center gap-2">
+        <button type="button" @click="tab = 'new'"
+                :class="tab === 'new' ? '' : 'soft'"
+                class="tk-btn sm">
+            <span>تمارين جديدة / قيد المتابعة</span>
             @php
                 $newCount = $homeworks->filter(fn($hw) => in_array($hw->status, ['pending', 'reviewed']))->count();
             @endphp
             @if($newCount > 0)
-                <span class="bg-rose-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full">{{ $newCount }}</span>
+                <span class="bg-[#FF6F61] text-white text-[11px] font-extrabold px-2 py-0.5 rounded-full">{{ $newCount }}</span>
             @endif
         </button>
-        <button @click="tab = 'completed'" 
-                :class="tab === 'completed' ? 'border-emerald-600 text-emerald-700 font-bold' : 'border-transparent text-slate-500 hover:text-slate-700 font-medium'"
-                class="pb-3 px-2 border-b-4 transition text-lg flex items-center gap-2">
+        <button type="button" @click="tab = 'completed'"
+                :class="tab === 'completed' ? '' : 'soft'"
+                class="tk-btn sm">
             تم الانتهاء منها
         </button>
     </div>

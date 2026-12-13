@@ -61,8 +61,10 @@ class SpecialistController extends Controller
             'experience_years' => 'required|integer|min:0|max:50',
             'default_room'     => 'nullable|string|max:100',
             'work_days'        => 'nullable|array',
-            'salary_type'      => 'required|in:monthly,per_session',
+            'salary_type'      => 'required|in:monthly,per_session,percentage',
             'session_rate'     => 'nullable|numeric|min:0',
+            'monthly_salary'   => 'nullable|numeric|min:0',
+            'payout_rate'      => 'nullable|numeric|min:0',
             'photo'            => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
             'bio'              => 'nullable|string|max:2000',
             'status'           => 'required|in:active,on_leave,inactive',
@@ -76,7 +78,7 @@ class SpecialistController extends Controller
         $specialist = Specialist::create($validated);
 
         return redirect()->route('specialists.index')
-            ->with('success', "تم تسجيل وإضافة الأخصائي ({$specialist->name}) بكود ({$specialist->code}) بنجاح! يمكنه الآن التوجه לבوابة الأخصائيين لإنشاء حساب.");
+            ->with('success', "تم تسجيل وإضافة الأخصائي ({$specialist->name}) بكود ({$specialist->code}) بنجاح! يمكنه الآن التوجه لبوابة الأخصائيين لإنشاء حساب.");
     }
 
     /**
@@ -119,8 +121,10 @@ class SpecialistController extends Controller
             'experience_years' => 'required|integer|min:0|max:50',
             'default_room'     => 'nullable|string|max:100',
             'work_days'        => 'nullable|array',
-            'salary_type'      => 'required|in:monthly,per_session',
+            'salary_type'      => 'required|in:monthly,per_session,percentage',
             'session_rate'     => 'nullable|numeric|min:0',
+            'monthly_salary'   => 'nullable|numeric|min:0',
+            'payout_rate'      => 'nullable|numeric|min:0',
             'photo'            => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
             'bio'              => 'nullable|string|max:2000',
             'status'           => 'required|in:active,on_leave,inactive',

@@ -11,7 +11,20 @@ class ParentHomeworkController extends Controller
 {
     private function getChild($code)
     {
-        return Child::where('code', $code)->firstOrFail();
+        $child = Child::where('code', $code)->firstOrFail();
+        $user = auth()->user();
+
+        if ($user && $user->role === 'parent') {
+            $ownsChild = ($child->user_id && (int) $child->user_id === (int) $user->id)
+                || ($child->national_id && $child->national_id === $user->username)
+                || ($user->phone && $child->phone && preg_replace('/\D+/', '', $child->phone) === preg_replace('/\D+/', '', $user->phone));
+
+            if (!$ownsChild) {
+                abort(403, 'غير مصرح لك بالوصول إلى تمارين هذا الطفل.');
+            }
+        }
+
+        return $child;
     }
 
     public function index($code)

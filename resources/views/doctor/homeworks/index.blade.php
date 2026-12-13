@@ -1,51 +1,48 @@
 @extends('layouts.app')
 @section('title', 'التمارين المنزلية ومتابعة النطق')
 @section('content')
-<div class="container mx-auto px-4 py-8 max-w-7xl" x-data="{ tab: 'new' }">
-    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
+<div class="space-y-5" x-data="{ tab: 'new' }">
+    <div class="tk-head">
         <div>
-            <h1 class="text-3xl font-black text-slate-800 flex items-center gap-3">
-                <i class="fa-solid fa-microphone-lines text-emerald-600"></i>
-                التمارين المنزلية وتحليل النطق
-            </h1>
-            <p class="text-slate-500 mt-2 font-semibold">تابع تدريبات الأطفال واستمع إلى تسجيلات النطق الخاصة بهم</p>
+            <h1>التمارين المنزلية وتحليل النطق</h1>
+            <p>تابع تدريبات الأطفال واستمع إلى تسجيلات النطق الخاصة بهم</p>
         </div>
-        <button onclick="document.getElementById('newHomeworkModal').classList.remove('hidden')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-3 rounded-xl shadow-lg transition-all flex items-center gap-2 font-bold transform hover:scale-105">
-            <i class="fa-solid fa-plus"></i> إضافة تمرين جديد
+        <button type="button" onclick="document.getElementById('newHomeworkModal').classList.remove('hidden')" class="tk-btn sun">
+            + إضافة تمرين جديد
         </button>
     </div>
 
     <!-- Tabs Header -->
-    <div class="flex items-center gap-4 mb-6 border-b border-slate-200">
-        <button @click="tab = 'new'" 
-                :class="tab === 'new' ? 'border-emerald-600 text-emerald-700 font-bold' : 'border-transparent text-slate-500 hover:text-slate-700 font-medium'"
-                class="pb-3 px-2 border-b-4 transition text-lg flex items-center gap-2">
-            بانتظار المراجعة
+    <div class="flex flex-wrap items-center gap-2">
+        <button type="button" @click="tab = 'new'"
+                :class="tab === 'new' ? '' : 'soft'"
+                class="tk-btn sm">
+            <span>بانتظار المراجعة</span>
             @php
                 $newCount = $homeworks->filter(fn($hw) => $hw->messages()->where('sender_type', 'parent')->whereNull('read_at')->count() > 0)->count();
             @endphp
             @if($newCount > 0)
-                <span class="bg-rose-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full">{{ $newCount }}</span>
+                <span class="bg-[#FF6F61] text-white text-[11px] font-extrabold px-2 py-0.5 rounded-full">{{ $newCount }}</span>
             @endif
         </button>
-        <button @click="tab = 'completed'" 
-                :class="tab === 'completed' ? 'border-emerald-600 text-emerald-700 font-bold' : 'border-transparent text-slate-500 hover:text-slate-700 font-medium'"
-                class="pb-3 px-2 border-b-4 transition text-lg flex items-center gap-2">
+        <button type="button" @click="tab = 'completed'"
+                :class="tab === 'completed' ? '' : 'soft'"
+                class="tk-btn sm">
             تمت المراجعة / قيد التنفيذ
         </button>
     </div>
 
     <!-- قائمة التمارين -->
-    <div class="bg-white rounded-3xl shadow-sm border border-slate-100 overflow-hidden">
+    <div class="tk-card">
         <div class="overflow-x-auto">
-            <table class="w-full text-right">
-                <thead class="bg-slate-50 border-b border-slate-100">
+            <table class="tk-table min-w-[660px]">
+                <thead>
                     <tr>
-                        <th class="px-6 py-4 text-sm font-bold text-slate-700">الطفل</th>
-                        <th class="px-6 py-4 text-sm font-bold text-slate-700">عنوان التمرين</th>
-                        <th class="px-6 py-4 text-sm font-bold text-slate-700">تاريخ الإضافة</th>
-                        <th class="px-6 py-4 text-sm font-bold text-slate-700 text-center">الحالة</th>
-                        <th class="px-6 py-4 text-sm font-bold text-slate-700 text-center">الإجراء</th>
+                        <th>الطفل</th>
+                        <th>عنوان التمرين</th>
+                        <th>تاريخ الإضافة</th>
+                        <th class="text-center">الحالة</th>
+                        <th class="text-center">الإجراء</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">

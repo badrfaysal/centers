@@ -98,11 +98,11 @@ class ChildController extends Controller
 
         $child = Child::create($validated);
 
-        return redirect()->route('children.index')->with('success', 'ØªÙ… Ø¥Ø¶Ø§ÙØ© Ø§Ù„Ø·ÙÙ„ Ø¨Ù†Ø¬Ø§Ø­. ÙŠÙ…ÙƒÙ† Ù„ÙˆÙ„ÙŠ Ø§Ù„Ø£Ù…Ø± Ø§Ù„Ø¢Ù† Ø¥Ù†Ø´Ø§Ø¡ Ø­Ø³Ø§Ø¨Ù‡ Ù…Ù† Ø§Ù„Ø¨ÙˆØ§Ø¨Ø©.');
+        return redirect()->route('children.index')->with('success', 'تم إضافة الطفل بنجاح. يمكن لولي الأمر الآن إنشاء حسابه من البوابة.');
     }
 
     /**
-     * Display the 360Â° profile of the specified child.
+     * Display the 360° profile of the specified child.
      */
     public function show(Child $child)
     {
@@ -112,8 +112,8 @@ class ChildController extends Controller
         if ($dbSessions->isNotEmpty()) {
             foreach ($dbSessions as $s) {
                 $recentSessions[] = [
-                    'date' => $s->session_date ? $s->session_date->format('Y-m-d') : 'Ø§Ù„ÙŠÙˆÙ…',
-                    'time' => $s->session_time ?? '04:00 Ù…',
+                    'date' => $s->session_date ? $s->session_date->format('Y-m-d') : 'اليوم',
+                    'time' => $s->session_time ?? '04:00 م',
                     'room' => $s->room_name,
                     'specialist' => $s->specialist_name,
                     'mood' => $s->child_mood,
@@ -128,7 +128,7 @@ class ChildController extends Controller
                         ? array_map(function($p) { return str_starts_with($p, "http") ? $p : asset("storage/" . $p); }, $s->video_path)
                         : ($s->video_path ? [(str_starts_with($s->video_path, "http") ? $s->video_path : asset("storage/" . $s->video_path))] : []),
 
-                    'video_duration' => $s->video_duration ?? '0:30 Ø¯Ù‚ÙŠÙ‚Ø©',
+                    'video_duration' => $s->video_duration ?? '0:30 دقيقة',
                     'goals' => $s->goals_evaluated ?? [],
                 ];
             }
@@ -142,8 +142,8 @@ class ChildController extends Controller
                     $pct = (int) ($goal['percentage'] ?? 0);
                     $iepGoals[] = [
                         'id' => $i + 1,
-                        'title' => $goal['text'] ?? 'Ù‡Ø¯Ù Ø¹Ù„Ø§Ø¬ÙŠ',
-                        'category' => 'Ù…Ù‡Ø§Ø±Ø© Ù…Ø³ØªÙ‡Ø¯ÙØ©',
+                        'title' => $goal['text'] ?? 'هدف علاجي',
+                        'category' => 'مهارة مستهدفة',
                         'progress' => $pct,
                         'status' => $pct >= 100 ? 'achieved' : 'in_progress',
                         'target_date' => $latestSession->session_date ? \Carbon\Carbon::parse($latestSession->session_date)->addMonth()->format('Y-m-d') : date('Y-m-d'),
@@ -153,7 +153,7 @@ class ChildController extends Controller
                     $iepGoals[] = [
                         'id' => $i + 1,
                         'title' => $goal,
-                        'category' => 'Ù…Ù‡Ø§Ø±Ø© Ù…Ø³ØªÙ‡Ø¯ÙØ©',
+                        'category' => 'مهارة مستهدفة',
                         'progress' => 0,
                         'status' => 'in_progress',
                         'target_date' => date('Y-m-d'),
@@ -163,15 +163,35 @@ class ChildController extends Controller
             }
         }
 
-        $parentNotes = [];
+        $parentNotes = \App\Models\ParentMessage::where('child_id', $child->id)
+            ->latest()
+            ->get()
+            ->map(function ($msg) use ($child) {
+                return [
+                    'author' => $child->parent_name ?: 'ولي الأمر',
+                    'relation' => $child->parent_relation ?: 'ولي الأمر',
+                    'date' => $msg->created_at ? $msg->created_at->format('Y-m-d H:i') : '',
+                    'text' => $msg->message ?? '',
+                    'reply' => $msg->doctor_reply ?? null,
+                    'doctor' => $msg->replied_by ?? ($child->main_specialist ?: 'الإدارة / الأخصائي'),
+                    'is_urgent' => (bool) ($msg->is_urgent ?? false),
+                ];
+            })
+            ->values()
+            ->all();
+
+        $invoices = $child->invoices()->where('payment_status', '!=', 'refunded')->get();
+        $totalSessions = (int) $invoices->sum('sessions_count');
+        $consumedSessions = (int) $invoices->sum('consumed_sessions');
+        $remainingSessions = max(0, $totalSessions - $consumedSessions);
 
         $packageInfo = [
-            'name' => 'Ø¨Ø§Ù‚Ø© Ø§Ù„Ø¬Ù„Ø³Ø§Øª',
-            'total_sessions' => 0,
-            'completed_sessions' => 0,
-            'remaining_sessions' => 0,
-            'expiry_date' => null,
-            'status' => 'inactive'
+            'name'               => 'رصيد باقات الجلسات',
+            'total_sessions'     => $totalSessions,
+            'completed_sessions' => $consumedSessions,
+            'remaining_sessions' => $remainingSessions,
+            'expiry_date'        => null,
+            'status'             => $remainingSessions > 0 ? 'active' : 'inactive',
         ];
 
         return view('children.show', compact('child', 'iepGoals', 'recentSessions', 'parentNotes', 'packageInfo'));
@@ -187,8 +207,8 @@ class ChildController extends Controller
         if ($dbSessions->isNotEmpty()) {
             foreach ($dbSessions as $s) {
                 $recentSessions[] = [
-                    'date' => $s->session_date ? $s->session_date->format('Y-m-d') : 'Ø§Ù„ÙŠÙˆÙ…',
-                    'time' => $s->session_time ?? '04:00 Ù…',
+                    'date' => $s->session_date ? $s->session_date->format('Y-m-d') : 'اليوم',
+                    'time' => $s->session_time ?? '04:00 م',
                     'room' => $s->room_name,
                     'specialist' => $s->specialist_name,
                     'mood' => $s->child_mood,
@@ -207,8 +227,8 @@ class ChildController extends Controller
                     $pct = (int) ($goal['percentage'] ?? 0);
                     $iepGoals[] = [
                         'id' => $i + 1,
-                        'title' => $goal['text'] ?? 'Ù‡Ø¯Ù Ø¹Ù„Ø§Ø¬ÙŠ',
-                        'category' => 'Ù…Ù‡Ø§Ø±Ø© Ù…Ø³ØªÙ‡Ø¯ÙØ©',
+                        'title' => $goal['text'] ?? 'هدف علاجي',
+                        'category' => 'مهارة مستهدفة',
                         'progress' => $pct,
                         'status' => $pct >= 100 ? 'achieved' : 'in_progress',
                         'target_date' => $latestSession->session_date ? \Carbon\Carbon::parse($latestSession->session_date)->addMonth()->format('Y-m-d') : date('Y-m-d'),
@@ -218,7 +238,7 @@ class ChildController extends Controller
                     $iepGoals[] = [
                         'id' => $i + 1,
                         'title' => $goal,
-                        'category' => 'Ù…Ù‡Ø§Ø±Ø© Ù…Ø³ØªÙ‡Ø¯ÙØ©',
+                        'category' => 'مهارة مستهدفة',
                         'progress' => 0,
                         'status' => 'in_progress',
                         'target_date' => date('Y-m-d'),
@@ -296,17 +316,17 @@ class ChildController extends Controller
 
         $child->update($validated);
 
-        return redirect()->route('children.index')->with('success', "ØªÙ… ØªØ­Ø¯ÙŠØ« ÙˆØ­ÙØ¸ Ø¨ÙŠØ§Ù†Ø§Øª Ù…Ù„Ù Ø§Ù„Ø·ÙÙ„ ({$child->name}) Ø¨Ù†Ø¬Ø§Ø­!");
+        return redirect()->route('children.index')->with('success', "تم تحديث وحفظ بيانات ملف الطفل ({$child->name}) بنجاح!");
     }
 
     private function getSpecialistsList(): array
     {
         $db = Specialist::where('status', 'active')->orderBy('name')->pluck('name')->toArray();
         return !empty($db) ? $db : [
-            'Ø¯. Ø£Ø­Ù…Ø¯ ÙŠØ³Ø±ÙŠ (Ø£Ø®ØµØ§Ø¦ÙŠ ØªØ®Ø§Ø·Ø¨ ÙˆÙ†Ø·Ù‚)',
-            'Ø¯. Ù…Ø±ÙˆØ© ÙƒÙ…Ø§Ù„ (ØªÙƒØ§Ù…Ù„ Ø­Ø³ÙŠ ÙˆØªØ¹Ø¯ÙŠÙ„ Ø³Ù„ÙˆÙƒ)',
-            'Ø¯. Ø³Ø§Ø±Ø© Ø¥Ø¨Ø±Ø§Ù‡ÙŠÙ… (ØªØ£Ù‡ÙŠÙ„ ØªØ®Ø§Ø·Ø¨ Ø³Ù…Ø¹ÙŠ)',
-            'Ø£. Ø­Ø³Ø§Ù… ÙØ¤Ø§Ø¯ (ØµØ¹ÙˆØ¨Ø§Øª ØªØ¹Ù„Ù… ÙˆØªÙ†Ù…ÙŠØ© Ù…Ù‡Ø§Ø±Ø§Øª)',
+            'د. أحمد يسري (أخصائي تخاطب ونطق)',
+            'د. مروة كمال (تكامل حسي وتعديل سلوك)',
+            'د. سارة إبراهيم (تأهيل تخاطب سمعي)',
+            'أ. حسام فؤاد (صعوبات تعلم وتنمية مهارات)',
         ];
     }
 
@@ -318,11 +338,11 @@ class ChildController extends Controller
     private function getPackagesList(): array
     {
         return [
-            'evaluation' => 'Ø¬Ù„Ø³Ø© ØªÙ‚ÙŠÙŠÙ… ÙˆØ§Ø®ØªØ¨Ø§Ø±Ø§Øª Ø£ÙˆÙ„ÙŠØ©',
-            'package_8' => 'Ø¨Ø§Ù‚Ø© Ø£Ø³Ø§Ø³ÙŠØ© (8 Ø¬Ù„Ø³Ø§Øª Ø´Ù‡Ø±ÙŠØ§Ù‹)',
-            'package_12' => 'Ø¨Ø§Ù‚Ø© Ù…ÙƒØ«ÙØ© (12 Ø¬Ù„Ø³Ø© Ø´Ù‡Ø±ÙŠØ§Ù‹)',
-            'package_24' => 'Ø¨Ø§Ù‚Ø© ØªØ£Ù‡ÙŠÙ„ Ø´Ø§Ù…Ù„ Ù…Ø¯Ù…Ø¬Ø© (24 Ø¬Ù„Ø³Ø©)',
-            'pay_per_session' => 'Ù…Ø­Ø§Ø³Ø¨Ø© Ø¨Ø§Ù„Ø¬Ù„Ø³Ø© Ø§Ù„Ù…ÙØ±Ø¯Ø©',
+            'evaluation' => 'جلسة تقييم واختبارات أولية',
+            'package_8' => 'باقة أساسية (8 جلسات شهرياً)',
+            'package_12' => 'باقة مكثفة (12 جلسة شهرياً)',
+            'package_24' => 'باقة تأهيل شامل مدمجة (24 جلسة)',
+            'pay_per_session' => 'محاسبة بالجلسة المفردة',
         ];
     }
 
@@ -340,7 +360,7 @@ class ChildController extends Controller
             $child->update(['medications_file' => $path]);
         }
 
-        return redirect()->back()->with('success', 'ØªÙ… Ø±ÙØ¹ Ù…Ù„Ù Ø§Ù„Ø£Ø¯ÙˆÙŠØ© Ø¨Ù†Ø¬Ø§Ø­.');
+        return redirect()->back()->with('success', 'تم رفع ملف الأدوية بنجاح.');
     }
 
     public function storeTest(Request $request, Child $child)
@@ -359,7 +379,7 @@ class ChildController extends Controller
 
         $child->tests()->create($validated);
 
-        return redirect()->back()->with('success', 'ØªÙ… Ø¥Ø¶Ø§ÙØ© Ø§Ù„Ø§Ø®ØªØ¨Ø§Ø± Ø¨Ù†Ø¬Ø§Ø­.');
+        return redirect()->back()->with('success', 'تم إضافة الاختبار بنجاح.');
     }
 
     public function destroyTest(\App\Models\ChildTest $test)
@@ -369,7 +389,7 @@ class ChildController extends Controller
         }
         $test->delete();
 
-        return redirect()->back()->with('success', 'ØªÙ… Ø­Ø°Ù Ø§Ù„Ø§Ø®ØªØ¨Ø§Ø± Ø¨Ù†Ø¬Ø§Ø­.');
+        return redirect()->back()->with('success', 'تم حذف الاختبار بنجاح.');
     }
 }
 

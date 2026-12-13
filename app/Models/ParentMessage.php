@@ -12,7 +12,10 @@ class ParentMessage extends Model
 
     protected $fillable = [
         'child_id',
+        'specialist_id',
+        'session_schedule_id',
         'recipient_type',
+        'sender_role',
         'status',
         'is_urgent',
         'parent_name',
@@ -22,15 +25,29 @@ class ParentMessage extends Model
         'admin_notes',
         'replied_by',
         'replied_at',
+        'acknowledged_at',
+        'read_at',
     ];
 
     protected $casts = [
-        'is_urgent'  => 'boolean',
-        'replied_at' => 'datetime',
+        'is_urgent'       => 'boolean',
+        'replied_at'      => 'datetime',
+        'acknowledged_at' => 'datetime',
+        'read_at'         => 'datetime',
     ];
 
     public function child(): BelongsTo
     {
         return $this->belongsTo(Child::class);
+    }
+
+    public function specialist(): BelongsTo
+    {
+        return $this->belongsTo(Specialist::class);
+    }
+
+    public function sessionSchedule(): BelongsTo
+    {
+        return $this->belongsTo(SessionSchedule::class);
     }
 }

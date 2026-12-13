@@ -1,714 +1,550 @@
-<!DOCTYPE html>
-<html lang="ar" dir="rtl" class="scroll-smooth">
+<!doctype html>
+<html lang="ar" dir="rtl">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ $centerSettings['center_name'] ?? 'مركز الأمل للتخاطب والتأهيل' }} | الموقع الرسمي</title>
-    
-    <!-- Google Cairo Arabic Font -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-    
-    <?php
-        function hexToRgbWebsite($hex) {
-            $hex = ltrim($hex, '#');
-            if (strlen($hex) == 3) {
-                $hex = $hex[0].$hex[0].$hex[1].$hex[1].$hex[2].$hex[2];
-            }
-            $r = hexdec(substr($hex, 0, 2));
-            $g = hexdec(substr($hex, 2, 2));
-            $b = hexdec(substr($hex, 4, 2));
-            return ["r" => $r, "g" => $g, "b" => $b];
-        }
-        function mixColorsWebsite($color1, $color2, $weight) {
-            $w = $weight / 100;
-            $r = round($color1['r'] * $w + $color2['r'] * (1 - $w));
-            $g = round($color1['g'] * $w + $color2['g'] * (1 - $w));
-            $b = round($color1['b'] * $w + $color2['b'] * (1 - $w));
-            return "$r $g $b";
-        }
-        function generatePaletteWebsite($hex) {
-            $base = hexToRgbWebsite($hex);
-            $white = ["r" => 255, "g" => 255, "b" => 255];
-            $black = ["r" => 0, "g" => 0, "b" => 0];
-            return [
-                50 => mixColorsWebsite($base, $white, 10),
-                100 => mixColorsWebsite($base, $white, 20),
-                200 => mixColorsWebsite($base, $white, 40),
-                300 => mixColorsWebsite($base, $white, 60),
-                400 => mixColorsWebsite($base, $white, 80),
-                500 => mixColorsWebsite($base, $white, 100),
-                600 => mixColorsWebsite($base, $black, 80),
-                700 => mixColorsWebsite($base, $black, 60),
-                800 => mixColorsWebsite($base, $black, 40),
-                900 => mixColorsWebsite($base, $black, 20),
-                950 => mixColorsWebsite($base, $black, 10),
-            ];
-        }
-        $primaryColor = $centerSettings['primary_color'] ?? '#0d9488';
-        $secondaryColor = $centerSettings['secondary_color'] ?? '#6366f1';
-        $accentColor = $centerSettings['accent_color'] ?? '#f59e0b';
-        
-        $primaryPalette = generatePaletteWebsite($primaryColor);
-        $secondaryPalette = generatePaletteWebsite($secondaryColor);
-        $accentPalette = generatePaletteWebsite($accentColor);
-        
-        $primaryRgb = $primaryPalette[500];
-        $secondaryRgb = $secondaryPalette[500];
-        $accentRgb = $accentPalette[500];
-    ?>
-
-    <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Cairo', 'sans-serif'],
-                    },
-                    colors: {
-                        brand: {
-                            primary: 'rgb(var(--brand-primary) / <alpha-value>)',
-                            secondary: 'rgb(var(--brand-secondary) / <alpha-value>)',
-                            accent: 'rgb(var(--brand-accent) / <alpha-value>)',
-                        },
-                        teal: {
-                            50: 'rgb(var(--brand-primary-50) / <alpha-value>)',
-                            100: 'rgb(var(--brand-primary-100) / <alpha-value>)',
-                            200: 'rgb(var(--brand-primary-200) / <alpha-value>)',
-                            300: 'rgb(var(--brand-primary-300) / <alpha-value>)',
-                            400: 'rgb(var(--brand-primary-400) / <alpha-value>)',
-                            500: 'rgb(var(--brand-primary) / <alpha-value>)',
-                            600: 'rgb(var(--brand-primary-600) / <alpha-value>)',
-                            700: 'rgb(var(--brand-primary-700) / <alpha-value>)',
-                            800: 'rgb(var(--brand-primary-800) / <alpha-value>)',
-                            900: 'rgb(var(--brand-primary-900) / <alpha-value>)',
-                            950: 'rgb(var(--brand-primary-950) / <alpha-value>)',
-                        },
-                        indigo: {
-                            50: 'rgb(var(--brand-secondary-50) / <alpha-value>)',
-                            100: 'rgb(var(--brand-secondary-100) / <alpha-value>)',
-                            200: 'rgb(var(--brand-secondary-200) / <alpha-value>)',
-                            300: 'rgb(var(--brand-secondary-300) / <alpha-value>)',
-                            400: 'rgb(var(--brand-secondary-400) / <alpha-value>)',
-                            500: 'rgb(var(--brand-secondary) / <alpha-value>)',
-                            600: 'rgb(var(--brand-secondary-600) / <alpha-value>)',
-                            700: 'rgb(var(--brand-secondary-700) / <alpha-value>)',
-                            800: 'rgb(var(--brand-secondary-800) / <alpha-value>)',
-                            900: 'rgb(var(--brand-secondary-900) / <alpha-value>)',
-                            950: 'rgb(var(--brand-secondary-950) / <alpha-value>)',
-                        },
-                        amber: {
-                            50: 'rgb(var(--brand-accent-50) / <alpha-value>)',
-                            100: 'rgb(var(--brand-accent-100) / <alpha-value>)',
-                            200: 'rgb(var(--brand-accent-200) / <alpha-value>)',
-                            300: 'rgb(var(--brand-accent-300) / <alpha-value>)',
-                            400: 'rgb(var(--brand-accent-400) / <alpha-value>)',
-                            500: 'rgb(var(--brand-accent) / <alpha-value>)',
-                            600: 'rgb(var(--brand-accent-600) / <alpha-value>)',
-                            700: 'rgb(var(--brand-accent-700) / <alpha-value>)',
-                            800: 'rgb(var(--brand-accent-800) / <alpha-value>)',
-                            900: 'rgb(var(--brand-accent-900) / <alpha-value>)',
-                            950: 'rgb(var(--brand-accent-950) / <alpha-value>)',
-                        }
-                    }
-                }
-            }
-        }
-    </script>
-    
-    <!-- FontAwesome Free 6 -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    
-    <!-- Alpine.js -->
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.13.5/dist/cdn.min.js"></script>
-
-    <!-- تخصيص الألوان الديناميكية على مستوى الموقع بالكامل (White-Label Dynamic Branding) -->
-    <style>
-        :root {
-            --brand-primary: {{ $primaryRgb }};
-            --brand-secondary: {{ $secondaryRgb }};
-            --brand-accent: {{ $accentRgb }};
-            
-            <?php foreach([50, 100, 200, 300, 400, 600, 700, 800, 900, 950] as $s): ?>
-            --brand-primary-<?= $s ?>: <?= $primaryPalette[$s] ?>;
-            --brand-secondary-<?= $s ?>: <?= $secondaryPalette[$s] ?>;
-            --brand-accent-<?= $s ?>: <?= $accentPalette[$s] ?>;
-            <?php endforeach; ?>
-
-            --brand-primary-hex: {{ $primaryColor }};
-            --brand-secondary-hex: {{ $secondaryColor }};
-            --brand-accent-hex: {{ $accentColor }};
-        }
-        body { font-family: 'Cairo', sans-serif; }
-        [x-cloak] { display: none !important; }
-
-        /* تخصيص السايد بار والأزرار العامة بالموقع */
-
-        .hero-glow {
-            background: radial-gradient(circle at 80% 20%, color-mix(in srgb, var(--brand-primary-hex) 12%, transparent) 0%, transparent 60%);
-        }
-
-        .card-hover-glow {
-            transition: all 0.3s ease;
-        }
-        .card-hover-glow:hover {
-            transform: translateY(-6px);
-            box-shadow: 0 20px 30px -10px color-mix(in srgb, var(--brand-primary-hex) 20%, transparent);
-            border-color: color-mix(in srgb, var(--brand-primary-hex) 40%, transparent);
-        }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ $centerSettings['center_name'] ?? 'مركز التخاطب وتنمية المهارات' }}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@400;500;700;800&display=swap">
+@php
+    $brandPrimary  = $centerSettings['primary_color'] ?? '#6C43E0';
+    $brandDeep     = $centerSettings['secondary_color'] ?? '#2E1A73';
+    $brandAccent   = $centerSettings['accent_color'] ?? '#FFD166';
+    $serverTheme   = ($centerSettings['theme_mode'] ?? 'light') === 'dark' ? 'dark' : 'light';
+    $serverThemeTs = (int) ($centerSettings['theme_updated_at'] ?? 0);
+@endphp
+<script>
+(function(){
+  try {
+    var srvMode = @json($serverTheme);
+    var srvTs = Number(@json($serverThemeTs)) || 0;
+    var storedMode = localStorage.getItem('tk_theme_mode');
+    var storedTs = Number(localStorage.getItem('tk_theme_ts') || '0');
+    var mode = srvMode;
+    if (srvTs > storedTs) {
+      mode = srvMode;
+      localStorage.setItem('tk_theme_mode', mode);
+      localStorage.setItem('tk_theme_ts', String(srvTs));
+    } else if (storedMode === 'dark' || storedMode === 'light') {
+      mode = storedMode;
+    }
+    document.documentElement.setAttribute('data-theme', mode);
+  } catch (e) {
+    document.documentElement.setAttribute('data-theme', @json($serverTheme));
+  }
+})();
+</script>
+<style>
+:root{--bg:#FFF6EA;--ink:#221A45;--muted:#55507A;--deep:{{ $brandDeep }};--primary:{{ $brandPrimary }};--sun:{{ $brandAccent }};--coral:#FF8F82;--sky:#7CD4FF;--mint:#5EE0B5;--pink:#FF9BC4;--surface:#FFFFFF;--surface-alt:#FFF6EA;--border:#F1E9FF;--hdr-bg:rgba(255,246,234,.96);--hdr-border:#F3E6D2}
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+::view-transition-old(root){z-index:1}::view-transition-new(root){z-index:9999}
+html.tk-theme-transitioning,html.tk-theme-transitioning *{transition:background-color .42s cubic-bezier(.22,1,.36,1),color .32s ease,border-color .35s ease!important}
+html[data-theme="dark"]{color-scheme:dark;--bg:#110E22;--ink:#F4F1FF;--muted:#C2B8E0;--surface:#1B1633;--surface-alt:#241E44;--border:#312858;--hdr-bg:rgba(17,14,34,.94);--hdr-border:#2B234D}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Baloo Bhaijaan 2',Tahoma,sans-serif;font-size:17px;line-height:1.7}
+h1,h2,h3,p{margin:0}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1160px;margin:auto;padding:0 20px}
+section{padding:76px 0;scroll-margin-top:76px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 24px;border:0;border-radius:99px;font:700 16px 'Baloo Bhaijaan 2',Tahoma,sans-serif;background:var(--primary);color:#fff;cursor:pointer;transition:transform .2s}
+.btn:hover{transform:translateY(-3px)}
+.btn.sun{background:var(--sun);color:#2E1A00}
+.btn.line{background:var(--surface);color:var(--ink);border:2px solid var(--border)}
+header{position:sticky;top:0;z-index:20;background:var(--hdr-bg);backdrop-filter:blur(8px);border-bottom:2px solid var(--hdr-border)}
+header .wrap{display:flex;align-items:center;gap:14px;min-height:74px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;line-height:1.2;flex:none}
+.logo i{width:46px;height:46px;border-radius:16px 16px 4px 16px;background:var(--coral);display:grid;place-items:center;font-style:normal;font-size:24px}
+.logo small{display:block;font-size:12px;font-weight:500;color:var(--primary)}
+nav{display:flex;gap:14px;margin:auto;font-weight:700;font-size:14.5px;white-space:nowrap}
+nav a{transition:color .15s}
+nav a:hover{color:var(--primary)}
+header .btn{min-height:42px;padding:0 16px;font-size:14px;flex:none}
+.theme-pill{width:42px;height:42px;border-radius:99px;border:2px solid var(--border);background:var(--surface);color:var(--ink);display:grid;place-items:center;font-size:18px;cursor:pointer;flex:none;transition:transform .18s}
+.theme-pill:hover{transform:scale(1.06)}
+.theme-pill .sun-ic{display:none}
+html[data-theme="dark"] .theme-pill .sun-ic{display:inline}
+html[data-theme="dark"] .theme-pill .moon-ic{display:none}
+#menu{display:none;margin-right:auto}
+.tagline{display:inline-block;background:var(--surface);border-radius:99px;padding:4px 16px;font-weight:700;font-size:14px;color:var(--primary);border:2px solid var(--border)}
+.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center}
+h1{font-size:clamp(34px,5vw,58px);line-height:1.35;font-weight:800;margin:14px 0}
+mark{background:linear-gradient(transparent 62%,var(--sun) 62%);color:var(--primary);padding:0 4px}
+html[data-theme="dark"] mark{background:linear-gradient(transparent 62%,rgba(255,209,102,.35) 62%);color:#FFE28A}
+.lead{color:var(--muted);font-size:19px;max-width:560px}
+.row{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
+.photo{position:relative;overflow:hidden;background:var(--primary);border-radius:44% 56% 40px 40px/36% 40px 40px 40px;aspect-ratio:1/1}
+.photo svg,.photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:48px}
+.stats div{border-radius:26px;padding:18px;text-align:center;font-weight:700;color:#221A45}
+.stats b{display:block;font-size:34px;font-weight:800;line-height:1.25}
+.stats div:nth-child(1){background:var(--sun)}
+.stats div:nth-child(2){background:var(--coral)}
+.stats div:nth-child(3){background:var(--sky)}
+.stats div:nth-child(4){background:var(--mint)}
+.title{text-align:center;max-width:680px;margin:0 auto 40px}
+h2{font-size:clamp(28px,3.6vw,40px);line-height:1.4;font-weight:800;margin:10px 0 6px}
+.white{background:var(--surface)}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center}
+.card{border-radius:30px;padding:26px;background:var(--surface);border:3px solid var(--border)}
+.checks{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:24px}
+.checks div{background:var(--surface-alt);border-radius:22px;padding:14px 18px}
+.checks b{display:block}
+.checks span{font-size:14px;color:var(--muted)}
+.quote{background:var(--deep);color:#fff;border-radius:40px 8px 40px 40px;padding:40px;font-size:26px;font-weight:700;line-height:1.8}
+.quote small{display:block;font-size:15px;font-weight:500;color:var(--sun);margin-top:16px}
+.room{padding:0;overflow:hidden}
+.room .photo{border-radius:0;aspect-ratio:4/3}
+.room h3{padding:14px 20px;text-align:center}
+.program{display:flex;flex-direction:column;gap:14px;border:0;color:#221A45}
+.program i{width:66px;height:66px;border-radius:22px;background:#fff;display:grid;place-items:center;font-style:normal;font-size:26px;font-weight:800;color:var(--deep)}
+.program p{color:#4A426E;font-size:15.5px}
+.program ul{margin:0;padding:0 20px 0 0;font-size:15px}
+.program .btn{margin-top:auto}
+.program:nth-child(6n+1){background:#FFE9B0}
+.program:nth-child(6n+2){background:#D8F3FF}
+.program:nth-child(6n+3){background:#FFE0EC}
+.program:nth-child(6n+4){background:#D9FBE8}
+.program:nth-child(6n+5){background:#EFE8FF}
+.program:nth-child(6n+6){background:#FFE6DB}
+html[data-theme="dark"] .program{color:#F4F1FF;border:2px solid var(--border)}
+html[data-theme="dark"] .program p{color:#CEC5EB}
+html[data-theme="dark"] .program i{background:rgba(255,255,255,.12);color:#FFE28A}
+html[data-theme="dark"] .program:nth-child(6n+1){background:#2A223D}
+html[data-theme="dark"] .program:nth-child(6n+2){background:#1C2B42}
+html[data-theme="dark"] .program:nth-child(6n+3){background:#341F3A}
+html[data-theme="dark"] .program:nth-child(6n+4){background:#173230}
+html[data-theme="dark"] .program:nth-child(6n+5){background:#241D44}
+html[data-theme="dark"] .program:nth-child(6n+6){background:#35222C}
+.team{display:flex;flex-wrap:wrap;justify-content:center;gap:20px}
+.member{width:300px;text-align:center}
+.member p{color:var(--muted);font-size:15px}
+.ava{width:96px;height:96px;margin:0 auto 12px;border-radius:50%;background:var(--sky);display:grid;place-items:center;font-size:40px;font-weight:800;color:#221A45;overflow:hidden}
+.ava img{width:100%;height:100%;object-fit:cover}
+.member:nth-child(5n+2) .ava{background:var(--pink)}
+.member:nth-child(5n+3) .ava{background:var(--sun)}
+.member:nth-child(5n+4) .ava{background:var(--mint)}
+.member:nth-child(5n+5) .ava{background:var(--coral)}
+.review{border-radius:30px 6px 30px 30px;color:var(--muted);display:flex;flex-direction:column;justify-content:space-between;margin:0}
+.review .stars{color:#F59E0B;font-size:16px;letter-spacing:2px;margin-bottom:8px}
+.review strong{display:block;color:var(--ink);margin-top:14px}
+.review small{display:block;font-size:13px;color:var(--primary);font-weight:700}
+.book{background:var(--primary);color:#fff;border-radius:44px;padding:40px;display:grid;grid-template-columns:.8fr 1.2fr;gap:36px;align-items:start}
+.book-meta{margin-top:20px;display:grid;gap:10px;font-size:15.5px;color:#F3EEFF}
+.book-badge{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.14);border-radius:16px;padding:10px 14px;font-weight:700}
+form{background:var(--surface);color:var(--ink);border-radius:30px;padding:26px;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+label{display:flex;flex-direction:column;gap:4px;font-weight:700;font-size:15px}
+input,select,textarea{font:400 16px 'Baloo Bhaijaan 2',Tahoma,sans-serif;border:2px solid var(--border);border-radius:16px;padding:10px 14px;background:var(--surface-alt);color:var(--ink);outline:none;transition:border-color .15s}
+input:focus,select:focus,textarea:focus{border-color:var(--primary)}
+.full{grid-column:1/-1}
+.form-alert{border-radius:16px;padding:12px 16px;font-weight:700;font-size:15px}
+.form-alert.ok{background:#D9FBE8;color:#0F5132;border:2px solid #8BE8BD}
+.form-alert.err{background:#FFE4E6;color:#9F1239;border:2px solid #FDA4AF}
+.form-alert ul{margin:6px 0 0;padding:0 18px 0 0}
+footer{background:var(--deep);color:#E6DEFF;padding:50px 0 26px;font-size:15px}
+footer h3{color:var(--sun);margin-bottom:8px}
+footer a{display:block;padding:2px 0;transition:color .15s}
+footer a:hover{color:var(--sun)}
+.foot-copy{margin-top:32px;padding-top:18px;border-top:1px solid rgba(255,255,255,.14);text-align:center;font-size:13.5px;color:#C4B5FD}
+@media(max-width:1180px){
+  nav{display:none;position:absolute;top:100%;inset-inline:0;background:var(--surface);flex-direction:column;padding:16px 24px;box-shadow:0 12px 20px #0003;border-bottom:2px solid var(--border)}
+  nav.open{display:flex}
+  #menu{display:inline-flex}
+}
+@media(max-width:860px){
+  .hero,.grid2,.grid3,.book{grid-template-columns:1fr}
+  .stats{grid-template-columns:1fr 1fr}
+  section{padding:52px 0}
+  .book{padding:22px}
+  header .desk{display:none}
+}
+@media(max-width:560px){form,.checks{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition:none}}
+</style>
 </head>
-<body class="bg-slate-50 text-slate-800 antialiased selection:bg-teal-500 selection:text-white" x-data="{ mobileMenuOpen: false }">
+<body>
+@php
+    $centerName    = $centerSettings['center_name'] ?? 'مركز التخاطب';
+    $centerSlogan  = $centerSettings['center_slogan'] ?? 'للتخاطب وتنمية المهارات';
+    $centerPhone   = $centerSettings['phone'] ?? '01012345678';
+    $centerWa      = preg_replace('/\D+/', '', $centerSettings['whatsapp'] ?? $centerPhone);
+    $centerAddress = $centerSettings['address'] ?? 'القاهرة - مدينة نصر - شارع عباس العقاد';
+    $licenseNumber = $centerSettings['license_number'] ?? 'MED-LIC-2026';
 
-    <!-- ==================== 1. الشريط العلوي للتنقل (Navbar) ==================== -->
-    <header class="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200/80 transition shadow-xs">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
-            
-            <!-- الشعار وهوية المركز -->
-            <a href="#hero" class="flex items-center gap-3.5 group">
-                <div class="w-11 h-11 rounded-2xl flex items-center justify-center text-white text-xl shadow-lg transition-transform group-hover:scale-105" style="background: linear-gradient(135deg, var(--brand-primary-hex, #0d9488) 0%, color-mix(in srgb, var(--brand-primary-hex, #0d9488) 80%, #000) 100%);">
-                    <i class="fa-solid {{ $centerSettings['logo_icon'] ?? 'fa-brain' }}"></i>
-                </div>
-                <div>
-                    <h1 class="font-black text-base text-slate-900 leading-tight">{{ $centerSettings['center_name'] ?? 'مركز الأمل للتخاطب والتأهيل' }}</h1>
-                    <p class="text-[11px] font-extrabold" style="color: var(--brand-primary-hex, #0d9488);">{{ $centerSettings['center_slogan'] ?? 'للتأهيل وتنمية المهارات وعلاج النطق' }}</p>
-                </div>
-            </a>
+    $heroImg = $centerSettings['hero_image'] ?? '';
+    $useCustomHero = is_string($heroImg) && trim($heroImg) !== '' && !str_contains($heroImg, 'images.unsplash.com');
 
-            <!-- روابط القائمة الرئيسية للكمبيوتر -->
-            <nav class="hidden lg:flex items-center gap-7 text-xs font-extrabold text-slate-600">
-                <a href="#hero" class="hover:text-slate-900 transition">الرئيسية</a>
-                <a href="#about" class="hover:text-slate-900 transition">عن المركز</a>
-                <a href="#gallery" class="hover:text-slate-900 transition">مرافق وقاعات المركز</a>
-                <a href="#programs" class="hover:text-slate-900 transition">برامجنا التأهيلية</a>
-                <a href="#specialists" class="hover:text-slate-900 transition">فريق الأخصائيين</a>
-                <a href="#testimonials" class="hover:text-slate-900 transition">آراء الأهالي</a>
-                <a href="#booking" class="hover:text-slate-900 transition">حجز تقييم</a>
-                <a href="{{ route('parent.bookings.track') }}" class="hover:text-teal-600 font-black text-teal-700 transition">متابعة طلب الحجز</a>
-            </nav>
+    $galleryImgs = is_array($centerSettings['gallery_images'] ?? null) ? $centerSettings['gallery_images'] : [];
+    $customRoomImg = function (int $idx) use ($galleryImgs) {
+        $url = $galleryImgs[$idx] ?? '';
+        return (is_string($url) && trim($url) !== '' && !str_contains($url, 'images.unsplash.com')) ? $url : null;
+    };
 
-            <!-- أزرار الإجراءات وبوابة الدخول -->
-            <div class="hidden sm:flex items-center gap-3">
-                <a href="{{ route('parent.portal') }}" class="px-4 py-2.5 rounded-2xl bg-purple-50 text-purple-700 hover:bg-purple-100 text-xs font-bold transition flex items-center gap-1.5 border border-purple-100 shadow-2xs">
-                    <i class="fa-solid fa-hands-holding-child text-sm"></i>
-                    <span>بوابة ولي الأمر</span>
-                </a>
+    $servicesList = \App\Http\Controllers\SettingController::getDropdownList('services');
+@endphp
 
-                <a href="{{ route('dashboard') }}" class="px-5 py-2.5 rounded-2xl text-white font-black text-xs shadow-lg hover:opacity-95 active:scale-95 transition flex items-center gap-2" style="background: linear-gradient(135deg, var(--brand-primary-hex, #0d9488) 0%, color-mix(in srgb, var(--brand-primary-hex, #0d9488) 85%, #000) 100%);">
-                    <i class="fa-solid fa-lock text-xs"></i>
-                    <span>لوحة تحكم المركز</span>
-                </a>
-            </div>
+<header><div class="wrap">
+  <a class="logo" href="#home">
+    <i>💬</i>
+    <span>{{ $centerName }}<small>{{ $centerSlogan }}</small></span>
+  </a>
+  <nav id="nav">
+    <a href="#about">عن المركز</a>
+    <a href="#rooms">المرافق</a>
+    <a href="#programs">البرامج</a>
+    <a href="#team">الفريق</a>
+    <a href="#reviews">آراء الأهالي</a>
+    <a href="#book">حجز تقييم</a>
+    <a href="{{ route('parent.bookings.track') }}">متابعة طلب الحجز</a>
+    <a href="{{ route('parent.portal') }}">بوابة ولي الأمر</a>
+    <a href="{{ route('dashboard') }}">دخول الإدارة</a>
+  </nav>
+  <button type="button" class="theme-pill" id="siteThemeBtn" aria-label="تبديل الوضع الليلي والنهاري" title="الوضع الليلي / النهاري">
+    <span class="moon-ic" aria-hidden="true">🌙</span>
+    <span class="sun-ic" aria-hidden="true">☀️</span>
+  </button>
+  <a class="btn sun desk" href="#book">احجز تقييم</a>
+  <button type="button" class="btn line" id="menu" aria-expanded="false" aria-controls="nav">القائمة</button>
+</div></header>
 
-            <!-- زر القائمة بالموبايل -->
-            <button @click="mobileMenuOpen = !mobileMenuOpen" class="lg:hidden p-2.5 text-slate-600 hover:bg-slate-100 rounded-2xl">
-                <i class="fa-solid fa-bars text-xl"></i>
-            </button>
+<main>
+<section id="home"><div id="hero"></div><div class="wrap">
+  <div class="hero">
+    <div>
+      <span class="tagline">تأهيل لغوي وحركي وسلوكي للأطفال</span>
+      <h1>كل كلمة جديدة<br>بداية <mark>حكاية</mark> لطفلك</h1>
+      <p class="lead">برامج فردية في التخاطب والتكامل الحسي وتعديل السلوك، مع متابعة بالفيديو من بوابة ولي الأمر.</p>
+      <div class="row">
+        <a class="btn" href="#book">احجز جلسة تقييم أولي</a>
+        <a class="btn line" href="{{ route('parent.portal') }}">تابع فيديوهات طفلك</a>
+      </div>
+    </div>
+    <div class="photo">
+      <svg viewBox="0 0 400 400" role="img" aria-label="طفل يتكلم وحوله حروف">
+        <circle cx="200" cy="230" r="140" fill="#7F5AF0"/>
+        <path d="M110 400c0-72 38-108 90-108s90 36 90 108z" fill="#12C2A0"/>
+        <circle cx="200" cy="215" r="88" fill="#FFCBA4"/>
+        <path d="M112 208c-4-68 44-102 95-98 52 0 90 40 83 98-24-6-40-26-46-46-32 30-80 46-132 46z" fill="#3B2314"/>
+        <circle cx="170" cy="222" r="9" fill="#221A45"/><circle cx="234" cy="222" r="9" fill="#221A45"/>
+        <circle cx="146" cy="250" r="13" fill="#FF8F82"/><circle cx="256" cy="250" r="13" fill="#FF8F82"/>
+        <path d="M172 250c6 36 50 36 56 0z" fill="#8F1F14"/>
+        <circle cx="72" cy="112" r="44" fill="#FFD166"/><text x="72" y="128" text-anchor="middle" font-size="46" font-weight="800" fill="#2E1A73">أ</text>
+        <circle cx="330" cy="118" r="40" fill="#FF8F82"/><text x="330" y="132" text-anchor="middle" font-size="42" font-weight="800" fill="#231455">ب</text>
+        <rect x="312" y="286" width="60" height="60" rx="14" fill="#7CD4FF"/><text x="342" y="327" text-anchor="middle" font-size="38" font-weight="800" fill="#231455">ت</text>
+        <rect x="34" y="280" width="52" height="52" rx="12" fill="#FF9BC4"/>
+      </svg>
+      @if($useCustomHero)
+        <img src="{{ $heroImg }}" alt="{{ $centerName }}" onerror="this.remove()">
+      @endif
+    </div>
+  </div>
 
+  <div class="stats">
+    <div><b>{{ $childrenCount > 0 ? '+' . $childrenCount : '+50' }}</b>طفل في برامجنا</div>
+    <div><b>فردية</b>خطة لكل طفل</div>
+    <div><b>{{ $specialistsCount > 0 ? $specialistsCount : 4 }}</b>أخصائيين</div>
+    <div><b>{{ $avgRating }}</b>تقييم أولياء الأمور</div>
+  </div>
+</div></section>
+
+<section id="about" class="white"><div class="wrap grid2">
+  <div>
+    <span class="tagline">عن المركز ورؤيتنا</span>
+    <h2>علم حديث، أدوات مناسبة، واهتمام إنساني بكل طفل</h2>
+    <p class="lead">في <strong>{{ $centerName }}</strong>، كل طفل عنده قدرات خاصة بتتطور مع التشخيص الصحيح والبيئة المشجعة.</p>
+    <div class="checks">
+      <div><b>تقييم شامل</b><span>مقاييس ذكاء ولغة وسلوك</span></div>
+      <div><b>غرفة حسية</b><span>أدوات تكامل حسي وتفريغ حركي</span></div>
+      <div><b>متابعة بالفيديو</b><span>تمارين منزلية لولي الأمر</span></div>
+      <div><b>إشراف مخ وأعصاب</b><span>تنسيق طبي للحالات المحتاجة</span></div>
+    </div>
+  </div>
+  <div class="quote">
+    "هدفنا نشوف ابتسامة طفلك وهو بيتكلم بثقة ويتفاعل مع العالم حواليه"
+    <small>رقم الترخيص: {{ $licenseNumber }}</small>
+  </div>
+</div></section>
+
+<section id="rooms"><div id="gallery"></div><div class="wrap">
+  <div class="title">
+    <span class="tagline">جولة داخل المركز</span>
+    <h2>غرف مجهزة للعب والتعلم</h2>
+    <p style="color:var(--muted)">بيئة آمنة ومبهجة تشجع الطفل يستكشف ويتفاعل</p>
+  </div>
+  <div class="grid3">
+    <div class="card room">
+      <div class="photo" style="background:var(--coral)">
+        <svg viewBox="0 0 400 300" aria-hidden="true">
+          <path d="M60 60h180a24 24 0 0 1 24 24v60a24 24 0 0 1-24 24h-90l-50 40 8-40H60a24 24 0 0 1-24-24V84a24 24 0 0 1 24-24z" fill="#fff"/>
+          <text x="150" y="134" text-anchor="middle" font-size="54" font-weight="800" fill="#2E1A73">أ ب ت</text>
+          <circle cx="315" cy="200" r="55" fill="#FFD166"/>
+        </svg>
+        @if($r1 = $customRoomImg(0))
+          <img src="{{ $r1 }}" alt="غرفة التخاطب" onerror="this.remove()">
+        @endif
+      </div>
+      <h3>غرفة التخاطب</h3>
+    </div>
+
+    <div class="card room">
+      <div class="photo" style="background:var(--sky)">
+        <svg viewBox="0 0 400 300" aria-hidden="true">
+          <path d="M130 0v180M270 0v180" stroke="#2E1A73" stroke-width="8"/>
+          <rect x="105" y="172" width="190" height="28" rx="14" fill="#FF9BC4"/>
+          <circle cx="70" cy="245" r="38" fill="#FFD166"/>
+          <circle cx="330" cy="240" r="45" fill="#6C43E0"/>
+        </svg>
+        @if($r2 = $customRoomImg(1))
+          <img src="{{ $r2 }}" alt="الغرفة الحسية" onerror="this.remove()">
+        @endif
+      </div>
+      <h3>الغرفة الحسية</h3>
+    </div>
+
+    <div class="card room">
+      <div class="photo" style="background:var(--mint)">
+        <svg viewBox="0 0 400 300" aria-hidden="true">
+          <rect x="70" y="160" width="90" height="90" rx="14" fill="#FFD166"/>
+          <rect x="170" y="160" width="90" height="90" rx="14" fill="#FF8F82"/>
+          <rect x="120" y="65" width="90" height="90" rx="14" fill="#6C43E0"/>
+          <circle cx="315" cy="205" r="45" fill="#fff"/>
+        </svg>
+        @if($r3 = $customRoomImg(2))
+          <img src="{{ $r3 }}" alt="غرفة المهارات" onerror="this.remove()">
+        @endif
+      </div>
+      <h3>غرفة المهارات</h3>
+    </div>
+  </div>
+</div></section>
+
+<section id="programs" class="white"><div class="wrap">
+  <div class="title">
+    <span class="tagline">برامجنا التأهيلية</span>
+    <h2>برنامج مناسب لكل حالة</h2>
+  </div>
+  <div class="grid3">
+    @foreach($programs as $prog)
+    <article class="card program">
+      <i>{{ $prog['glyph'] ?? '★' }}</i>
+      <h3>{{ $prog['title'] }}</h3>
+      <p>{{ $prog['desc'] }}</p>
+      <ul>
+        @foreach($prog['features'] as $feat)
+          <li>{{ $feat }}</li>
+        @endforeach
+      </ul>
+      <a class="btn" href="#book" data-service="{{ $prog['service_key'] ?? $prog['title'] }}">احجز تقييم</a>
+    </article>
+    @endforeach
+  </div>
+</div></section>
+
+<section id="team"><div id="specialists"></div><div class="wrap">
+  <div class="title">
+    <span class="tagline">فريقنا</span>
+    <h2>أخصائيين بيحبوا شغلهم</h2>
+  </div>
+  <div class="team">
+    @forelse($specialists as $sp)
+      @php
+        $exp = (int) ($sp->experience_years ?? 0);
+        $expLabel = $exp === 1 ? 'خبرة سنة' : ($exp === 2 ? 'خبرة سنتين' : ($exp >= 3 && $exp <= 10 ? "خبرة {$exp} سنوات" : ($exp > 10 ? "خبرة {$exp} سنة" : 'فريق التأهيل المعتمد')));
+        $firstChar = mb_substr(trim((string) $sp->name), 0, 1, 'UTF-8') ?: 'أ';
+      @endphp
+      <div class="card member">
+        <div class="ava">{{ $firstChar }}</div>
+        <h3>{{ $sp->name }}</h3>
+        <p>{{ $sp->specialization ?: ($sp->job_title ?: 'أخصائي تأهيل وتخاطب') }}</p>
+        <p>{{ $expLabel }}</p>
+      </div>
+    @empty
+      <div class="card member" style="width:100%;max-width:460px">
+        <div class="ava">★</div>
+        <h3>فريقنا الطبي والتأهيلي</h3>
+        <p>نخبة من أخصائيي التخاطب والتكامل الحسي وتنمية المهارات</p>
+      </div>
+    @endforelse
+  </div>
+</div></section>
+
+<section id="reviews" class="white"><div id="testimonials"></div><div class="wrap">
+  <div class="title">
+    <span class="tagline">آراء الأهالي</span>
+    <h2>تجارب أولياء الأمور</h2>
+  </div>
+  <div class="grid3">
+    @foreach($testimonials->take(3) as $tst)
+      <blockquote class="card review">
+        <div>
+          <div class="stars" aria-label="تقييم {{ $tst->rating ?? 5 }} من 5">
+            @for($i = 1; $i <= ($tst->rating ?? 5); $i++)★@endfor
+          </div>
+          <p>"{{ $tst->feedback }}"</p>
         </div>
-
-        <!-- القائمة المنسدلة بالموبايل -->
-        <div x-show="mobileMenuOpen" x-cloak class="lg:hidden bg-white border-b border-slate-200 px-6 py-5 space-y-4 text-xs font-bold shadow-xl">
-            <a href="#hero" @click="mobileMenuOpen = false" class="block py-2 text-slate-800">الرئيسية</a>
-            <a href="#about" @click="mobileMenuOpen = false" class="block py-2 text-slate-800">عن المركز</a>
-            <a href="#gallery" @click="mobileMenuOpen = false" class="block py-2 text-slate-800">مرافق وقاعات المركز</a>
-            <a href="#programs" @click="mobileMenuOpen = false" class="block py-2 text-slate-800">برامجنا التأهيلية</a>
-            <a href="#specialists" @click="mobileMenuOpen = false" class="block py-2 text-slate-800">فريق الأخصائيين</a>
-            <a href="#testimonials" @click="mobileMenuOpen = false" class="block py-2 text-slate-800">آراء الأهالي</a>
-            <a href="#booking" @click="mobileMenuOpen = false" class="block py-2 text-slate-800">حجز تقييم أولي</a>
-            <a href="{{ route('parent.bookings.track') }}" @click="mobileMenuOpen = false" class="block py-2 text-teal-700 font-black">متابعة طلب الحجز</a>
-            
-            <div class="pt-4 border-t border-slate-100 flex flex-col gap-2">
-                <a href="{{ route('parent.portal') }}" class="w-full py-2.5 rounded-xl bg-purple-50 text-purple-700 text-center font-bold">بوابة أولياء الأمور</a>
-                <a href="{{ route('dashboard') }}" class="w-full py-2.5 rounded-xl text-white text-center font-black" style="background-color: var(--brand-primary-hex, #0d9488);">دخول لوحة التحكم</a>
-            </div>
+        <div>
+          <strong>{{ $tst->parent_name }}</strong>
+          @if(!empty($tst->child_condition))
+            <small>{{ $tst->child_condition }}</small>
+          @endif
         </div>
-    </header>
+      </blockquote>
+    @endforeach
+  </div>
+</div></section>
 
-    <!-- ==================== 2. الواجهة الرئيسية (Hero Section: 2 Columns - النصوص يمين والصورة شمال) ==================== -->
-    <section id="hero" class="relative overflow-hidden pt-10 pb-16 lg:pt-16 lg:pb-24 hero-glow">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-                
-                <!-- ==================== العمود الأيمن: النصوص والشارات وأزرار الحجز ==================== -->
-                <div class="lg:col-span-7 space-y-6 text-right">
-                    
-                    <!-- شارة الترحيب -->
-                    <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-black bg-white shadow-xs border border-slate-200" style="color: var(--brand-primary-hex, #0d9488);">
-                        <span class="w-2 h-2 rounded-full animate-ping" style="background-color: var(--brand-primary-hex, #0d9488);"></span>
-                        <span>المركز الرائد والأحدث للتأهيل اللغوي والحركي والسلوكي للأطفال</span>
-                    </div>
+<section id="book"><div id="booking"></div><div class="wrap"><div class="book">
+  <div>
+    <h2>احجز جلسة تقييم أولي</h2>
+    <p style="margin-top:10px;color:#F3EEFF">املا البيانات وفريق الاستقبال هيكلمك لتحديد الموعد المناسب لطفلك.</p>
+    <div class="book-meta">
+      <div class="book-badge">🗓️ السبت - الخميس | من 9 صباحاً إلى 9 مساءً</div>
+      <div class="book-badge">📞 <span dir="ltr">{{ $centerPhone }}</span></div>
+      <div class="book-badge">📍 {{ $centerAddress }}</div>
+    </div>
+  </div>
 
-                    <!-- العنوان الرئيسي العريض -->
-                    <h1 class="text-3xl sm:text-5xl lg:text-5xl font-black text-slate-900 tracking-tight leading-tight sm:leading-tight">
-                        نبني مستقبلاً أفضل لطفلك.. خطوة بخطوة نحو <span class="underline decoration-wavy decoration-teal-400" style="color: var(--brand-primary-hex, #0d9488);">النطق والتفوق</span>
-                    </h1>
+  <form id="bookingForm" action="{{ route('website.book') }}" method="POST">
+    @csrf
 
-                    <!-- الوصف المختصر -->
-                    <p class="text-sm sm:text-base text-slate-600 font-medium leading-relaxed max-w-2xl">
-                        نقدم برامج علاجية وتأهيلية فردية متطورة تحت إشراف نخبة من استشاريي التخاطب والتكامل الحسي وتعديل السلوك، مع متابعة حية بالفيديو وتطبيق مخصص لولي الأمر.
-                    </p>
-
-                    <!-- أزرار الحجز والدخول -->
-                    <div class="flex flex-col sm:flex-row items-center gap-3 pt-2">
-                        <a href="#booking" class="w-full sm:w-auto px-8 py-4 rounded-2xl text-white font-black text-sm shadow-xl hover:opacity-95 active:scale-95 transition flex items-center justify-center gap-2" style="background: linear-gradient(135deg, var(--brand-primary-hex, #0d9488) 0%, color-mix(in srgb, var(--brand-primary-hex, #0d9488) 85%, #000) 100%);">
-                            <i class="fa-solid fa-calendar-check text-base"></i>
-                            <span>احجز جلسة تقييم أولي لطفلك</span>
-                        </a>
-
-                        <a href="{{ route('parent.portal') }}" class="w-full sm:w-auto px-7 py-4 rounded-2xl bg-white hover:bg-slate-50 text-slate-800 font-extrabold text-sm border border-slate-200 shadow-sm transition flex items-center justify-center gap-2">
-                            <i class="fa-solid fa-video text-purple-600"></i>
-                            <span>متابعة فيديوهات طفلك بالبوابة</span>
-                        </a>
-                    </div>
-
-                    <!-- شبكة إحصائيات وبطاقات الثقة (4 بطاقات) -->
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5 pt-6 text-center">
-                        <div class="p-3.5 rounded-2xl bg-white border border-slate-100 shadow-xs">
-                            <h4 class="text-2xl font-black text-slate-900" style="color: var(--brand-primary-hex, #0d9488);">+500</h4>
-                            <p class="text-[11px] font-bold text-slate-500 mt-0.5">طفل تم تأهيلهم بنجاح</p>
-                        </div>
-
-                        <div class="p-3.5 rounded-2xl bg-white border border-slate-100 shadow-xs">
-                            <h4 class="text-2xl font-black text-purple-700">100%</h4>
-                            <p class="text-[11px] font-bold text-slate-500 mt-0.5">خطط فردية مخصصة</p>
-                        </div>
-
-                        <div class="p-3.5 rounded-2xl bg-white border border-slate-100 shadow-xs">
-                            <h4 class="text-2xl font-black text-blue-700">+10</h4>
-                            <p class="text-[11px] font-bold text-slate-500 mt-0.5">استشاريين وأخصائيين</p>
-                        </div>
-
-                        <div class="p-3.5 rounded-2xl bg-white border border-slate-100 shadow-xs">
-                            <h4 class="text-2xl font-black text-amber-500">4.9/5</h4>
-                            <p class="text-[11px] font-bold text-slate-500 mt-0.5">تقييم ورضا أولياء الأمور</p>
-                        </div>
-                    </div>
-
-                </div>
-
-                <!-- ==================== العمود الأيسر: صورة المركز المحددة من الإعدادات ==================== -->
-                <div class="lg:col-span-5 relative">
-                    
-                    <!-- خلفية إشعاعية متوهجة -->
-                    <div class="absolute -inset-2 rounded-3xl opacity-30 blur-2xl transition duration-500" style="background: linear-gradient(135deg, var(--brand-primary-hex, #0d9488), var(--brand-secondary-hex, #6366f1));"></div>
-
-                    <!-- كارت الصورة الرئيسي -->
-                    <div class="relative rounded-3xl overflow-hidden shadow-2xl border-4 border-white bg-slate-900 group">
-                        
-                        <!-- الصورة الفعلية من الإعدادات -->
-                        <img src="{{ $centerSettings['hero_image'] ?? 'https://images.unsplash.com/photo-1576765608535-5f04d1e3f289?auto=format&fit=crop&w=1200&q=80' }}" 
-                             alt="{{ $centerSettings['center_name'] ?? 'مركز التأهيل' }}" 
-                             class="w-full h-80 sm:h-96 lg:h-[430px] object-cover group-hover:scale-105 transition duration-700 ease-out">
-
-                        <!-- تدرج لوني خفيف على الصورة -->
-                        <div class="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-black/20"></div>
-
-                        <!-- بادج عائم علوي: اعتماد طبي رسمي -->
-                        <div class="absolute top-4 right-4 bg-white/95 backdrop-blur-md px-3.5 py-1.5 rounded-2xl text-[11px] font-black text-slate-800 shadow-lg border border-slate-100 flex items-center gap-1.5">
-                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-                            <span>اعتماد طبي رسمي وترخيص معتمد</span>
-                        </div>
-
-                        <!-- بادج عائم سفلي: قاعات حسية Sensory Room ومتابعة بالفيديو -->
-                        <div class="absolute bottom-4 inset-x-4 bg-slate-900/90 backdrop-blur-md p-4 rounded-2xl border border-white/10 text-white space-y-1">
-                            <div class="flex items-center justify-between text-xs font-black">
-                                <span class="flex items-center gap-1.5" style="color: var(--brand-primary-hex, #0d9488);">
-                                    <i class="fa-solid fa-shapes"></i>
-                                    <span>قاعات حسية Sensory Room متطورة</span>
-                                </span>
-                                <span class="text-[10px] text-emerald-400 font-mono">متابعة بالفيديو للأهل</span>
-                            </div>
-                            <p class="text-[11px] text-slate-300 font-medium">أحدث أجهزة التكامل الحسي والتفريغ الحركي وتنمية المهارات</p>
-                        </div>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-        </div>
-    </section>
-
-    <!-- ==================== 3. عن المركز ورؤيتنا (About Section) ==================== -->
-    <section id="about" class="py-16 bg-white border-y border-slate-200/80">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
-                
-                <div class="space-y-6">
-                    <div class="inline-block px-3.5 py-1 rounded-xl text-xs font-black bg-teal-50 text-teal-800 border border-teal-100">
-                        عن المركز ورؤيتنا
-                    </div>
-
-                    <h2 class="text-3xl sm:text-4xl font-black text-slate-900 leading-snug">
-                        نجمع بين العلم الحديث، الأجهزة المتطورة، والاهتمام الإنساني بكل طفل
-                    </h2>
-
-                    <p class="text-sm text-slate-600 font-medium leading-relaxed">
-                        في <strong>{{ $centerSettings['center_name'] ?? 'مركز الأمل' }}</strong>، نؤمن بأن كل طفل يمتلك قدرات فريدة قابلة للتطور متى ما وجد التشخيص العلمي الصحيح والبيئة التفاعلية المحفزة.
-                    </p>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-bold text-slate-800 pt-2">
-                        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-start gap-3">
-                            <i class="fa-solid fa-circle-check text-emerald-600 text-lg mt-0.5"></i>
-                            <div>
-                                <h4 class="font-black text-sm text-slate-900">تقييم سريري شامل</h4>
-                                <p class="text-[11px] text-slate-500 font-medium mt-0.5">اختبارات ذكاء ومقاييس لغوية وسلوكية معتمدة</p>
-                            </div>
-                        </div>
-
-                        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-start gap-3">
-                            <i class="fa-solid fa-circle-check text-emerald-600 text-lg mt-0.5"></i>
-                            <div>
-                                <h4 class="font-black text-sm text-slate-900">قاعات حسية Sensory Room</h4>
-                                <p class="text-[11px] text-slate-500 font-medium mt-0.5">أحدث أجهزة التكامل الحسي والتفريغ الحركي</p>
-                            </div>
-                        </div>
-
-                        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-start gap-3">
-                            <i class="fa-solid fa-circle-check text-emerald-600 text-lg mt-0.5"></i>
-                            <div>
-                                <h4 class="font-black text-sm text-slate-900">تطبيق ولي الأمر بالفيديو</h4>
-                                <p class="text-[11px] text-slate-500 font-medium mt-0.5">مشاهدة تطور طفلك وتلقي التمارين المنزلية</p>
-                            </div>
-                        </div>
-
-                        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-start gap-3">
-                            <i class="fa-solid fa-circle-check text-emerald-600 text-lg mt-0.5"></i>
-                            <div>
-                                <h4 class="font-black text-sm text-slate-900">إشراف مخ وأعصاب</h4>
-                                <p class="text-[11px] text-slate-500 font-medium mt-0.5">تكامل طبي مع استشاريي المخ والأعصاب</p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- بطاقة بصرية تفاعلية -->
-                <div class="relative">
-                    <div class="rounded-3xl overflow-hidden bg-gradient-to-tr from-slate-900 via-slate-800 to-teal-950 p-8 sm:p-10 text-white space-y-6 shadow-2xl relative">
-                        <div class="w-16 h-16 rounded-2xl bg-white/10 flex items-center justify-center text-3xl text-teal-400">
-                            <i class="fa-solid fa-heart-pulse"></i>
-                        </div>
-                        <h3 class="text-2xl font-black leading-snug">
-                            "هدفنا أن نرى ابتسامة طفلك وهو يتحدث بثقة ويتفاعل مع العالم من حوله"
-                        </h3>
-                        <p class="text-xs text-slate-300 leading-relaxed font-medium">
-                            نظام متكامل يضمن استمرارية التدريب بين جلسات المركز والبيت لتحقيق أسرع نتائج ملحوظة في وقت قياسي.
-                        </p>
-                        
-                        <div class="pt-4 border-t border-white/10 flex items-center justify-between text-xs">
-                            <span class="font-extrabold text-teal-300">الترخيص والاعتماد الطبي الرسمي</span>
-                            <span class="font-mono text-[11px] text-slate-400">MED-LIC-2026</span>
-                        </div>
-                    </div>
-                </div>
-
-            </div>
-
-        </div>
-    </section>
-
-    <!-- ==================== 4. معرض صور ومرافق المركز (Gallery Section) ==================== -->
-    @if(!empty($centerSettings['gallery_images']))
-    <section id="gallery" class="py-16 bg-slate-100/70 border-b border-slate-200">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-            <div class="text-center max-w-2xl mx-auto space-y-2">
-                <span class="px-3.5 py-1 rounded-xl text-xs font-black bg-white text-teal-800 border border-slate-200">
-                    جولة داخل المركز
-                </span>
-                <h2 class="text-3xl font-black text-slate-900">مرافق وقاعات التأهيل المجهزة</h2>
-                <p class="text-xs text-slate-500 font-medium">بيئة آمنة، مبهجة، ومصممة خصيصاً لتشجيع الأطفال على الاستكشاف والتفاعل</p>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-6">
-                @foreach($centerSettings['gallery_images'] as $idx => $gPhoto)
-                <div class="h-64 rounded-3xl overflow-hidden border-2 border-white shadow-md group relative">
-                    <img src="{{ $gPhoto }}" class="w-full h-full object-cover group-hover:scale-110 transition duration-500">
-                    <div class="absolute inset-0 bg-gradient-to-t from-slate-900/70 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition duration-300 flex items-end p-5">
-                        <span class="text-white text-xs font-bold">قاعات التأهيل الحديثة</span>
-                    </div>
-                </div>
-                @endforeach
-            </div>
-        </div>
-    </section>
+    @if(session('booking_success'))
+      <div class="full form-alert ok" role="status">{{ session('booking_success') }}</div>
     @endif
 
-    <!-- ==================== 5. البرامج والتخصصات التأهيلية ==================== -->
-    <section id="programs" class="py-20 bg-slate-50">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-            
-            <div class="text-center max-w-2xl mx-auto space-y-3">
-                <span class="px-3.5 py-1 rounded-xl text-xs font-black bg-purple-50 text-purple-700 border border-purple-100">
-                    تخصصاتنا وبرامجنا التأهيلية
-                </span>
-                <h2 class="text-3xl font-black text-slate-900">برامج متخصصة مصممة لكل حالة بدقة</h2>
-                <p class="text-xs text-slate-500 font-medium">نطبق أحدث البروتوكولات المعتمدة عالمياً في علاج النطق والتكامل الحسي وتعديل السلوك</p>
-            </div>
+    @if($errors->any())
+      <div class="full form-alert err" role="alert">
+        يرجى مراجعة البيانات المدخلة:
+        <ul>
+          @foreach($errors->all() as $error)
+            <li>{{ $error }}</li>
+          @endforeach
+        </ul>
+      </div>
+    @endif
 
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                @foreach($programs as $prog)
-                <div class="bg-white rounded-3xl p-7 border border-slate-200/80 shadow-xs space-y-5 card-hover-glow flex flex-col justify-between">
-                    <div class="space-y-4">
-                        <div class="w-14 h-14 rounded-2xl flex items-center justify-center text-2xl shadow-xs" style="background-color: var(--brand-primary-hex, #0d9488)15; color: var(--brand-primary-hex, #0d9488);">
-                            <i class="fa-solid {{ $prog['icon'] }}"></i>
-                        </div>
+    <label>اسم ولي الأمر *
+      <input name="parent_name" value="{{ old('parent_name') }}" required autocomplete="name" placeholder="مثال: أ. محمد عبد الله">
+    </label>
 
-                        <h3 class="font-black text-base text-slate-900 leading-snug">{{ $prog['title'] }}</h3>
-                        <p class="text-xs text-slate-600 font-medium leading-relaxed">{{ $prog['desc'] }}</p>
+    <label>الهاتف / واتساب *
+      <input name="phone" type="tel" value="{{ old('phone') }}" required placeholder="01XXXXXXXXX" autocomplete="tel" dir="ltr">
+    </label>
 
-                        <div class="space-y-2 pt-2 border-t border-slate-100">
-                            @foreach($prog['features'] as $feat)
-                            <div class="flex items-center gap-2 text-xs font-bold text-slate-700">
-                                <i class="fa-solid fa-check text-[10px]" style="color: var(--brand-primary-hex, #0d9488);"></i>
-                                <span>{{ $feat }}</span>
-                            </div>
-                            @endforeach
-                        </div>
-                    </div>
+    <label>اسم الطفل *
+      <input name="child_name" value="{{ old('child_name') }}" required placeholder="مثال: يوسف">
+    </label>
 
-                    <a href="#booking" class="mt-4 pt-3 border-t border-slate-100 font-black text-xs flex items-center justify-between group" style="color: var(--brand-primary-hex, #0d9488);">
-                        <span>حجز تقييم لهذا البرنامج</span>
-                        <i class="fa-solid fa-arrow-left text-xs transition-transform group-hover:-translate-x-1"></i>
-                    </a>
-                </div>
-                @endforeach
-            </div>
+    <label>عمر الطفل *
+      <input name="child_age" value="{{ old('child_age') }}" required placeholder="مثال: 4 سنوات">
+    </label>
 
-        </div>
-    </section>
+    <label class="full">الخدمة المطلوبة *
+      <select name="service" id="service" required>
+        @foreach($servicesList as $srv)
+          <option value="{{ $srv }}" @selected(old('service') === $srv)>{{ $srv }}</option>
+        @endforeach
+      </select>
+    </label>
 
-    <!-- ==================== 6. فريق الأخصائيين المعتمدين ==================== -->
-    <section id="specialists" class="py-20 bg-white border-y border-slate-200/80">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-            
-            <div class="text-center max-w-2xl mx-auto space-y-3">
-                <span class="px-3.5 py-1 rounded-xl text-xs font-black bg-cyan-50 text-cyan-800 border border-cyan-100">
-                    كادر طبي متميز
-                </span>
-                <h2 class="text-3xl font-black text-slate-900">نخبة من استشاريي وأخصائيي التأهيل</h2>
-                <p class="text-xs text-slate-500 font-medium">فريق متكامل ذو كفاءة وخبرة عالية وشغف كبير في رعاية وتأهيل الأطفال</p>
-            </div>
+    <label class="full">ملاحظات (اختياري)
+      <textarea name="notes" rows="3" placeholder="اكتب ما تلاحظه على طفلك أو أي تشخيصات سابقة...">{{ old('notes') }}</textarea>
+    </label>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                @foreach($specialists as $sp)
-                <div class="bg-slate-50 rounded-3xl p-6 border border-slate-200/80 text-center space-y-4 card-hover-glow">
-                    <img src="{{ $sp->avatar_url }}" alt="{{ $sp->name }}" class="w-24 h-24 rounded-3xl object-cover ring-4 ring-white shadow-md mx-auto">
-                    
-                    <div class="space-y-1">
-                        <h4 class="font-black text-base text-slate-900">{{ $sp->name }}</h4>
-                        <p class="text-xs font-bold" style="color: var(--brand-primary-hex, #0d9488);">{{ $sp->job_title }}</p>
-                        <p class="text-[11px] font-bold text-purple-700">{{ $sp->specialization }}</p>
-                    </div>
+    <button type="submit" class="btn full">إرسال طلب الحجز</button>
+  </form>
+</div></div></section>
+</main>
 
-                    <p class="text-[11px] text-slate-500 font-medium leading-relaxed line-clamp-2">
-                        {{ $sp->qualification ?? 'خبرة ' . $sp->experience_years . ' سنوات في التأهيل وعلاج النطق' }}
-                    </p>
+<footer><div class="wrap">
+  <div class="grid3" style="align-items:start">
+    <div>
+      <h3>{{ $centerName }}</h3>
+      <p>رعاية وتأهيل الأطفال: النطق والكلام، التكامل الحسي، وتعديل السلوك بخطط فردية معتمدة.</p>
+    </div>
+    <div>
+      <h3>روابط سريعة</h3>
+      <a href="#programs">البرامج</a>
+      <a href="#book">حجز استشارة</a>
+      <a href="{{ route('parent.bookings.track') }}">متابعة طلب الحجز</a>
+      <a href="{{ route('parent.portal') }}">بوابة أولياء الأمور</a>
+      <a href="{{ route('dashboard') }}">دخول لوحة التحكم</a>
+    </div>
+    <div>
+      <h3>تواصل معنا</h3>
+      <a href="tel:{{ $centerPhone }}" dir="ltr" style="width:fit-content">{{ $centerPhone }}</a>
+      @if($centerWa)
+        <a href="https://wa.me/2{{ $centerWa }}" target="_blank" rel="noopener">واتساب المركز</a>
+      @endif
+      <p>{{ $centerAddress }}</p>
+    </div>
+  </div>
+  <div class="foot-copy">
+    جميع الحقوق محفوظة © {{ date('Y') }} {{ $centerName }}
+  </div>
+</div></footer>
 
-                    <div class="pt-3 border-t border-slate-200 flex items-center justify-center gap-2">
-                        <span class="px-3 py-1 bg-white rounded-xl text-[10px] font-bold text-slate-700 border border-slate-200">
-                            {{ $sp->experience_years }} سنوات خبرة
-                        </span>
-                    </div>
-                </div>
-                @endforeach
-            </div>
+<script>
+const nav = document.getElementById('nav');
+const menu = document.getElementById('menu');
+function setMenu(open) {
+  nav.classList.toggle('open', open);
+  menu.setAttribute('aria-expanded', String(open));
+}
+menu.addEventListener('click', () => setMenu(!nav.classList.contains('open')));
+nav.addEventListener('click', () => setMenu(false));
 
-        </div>
-    </section>
+const siteThemeBtn = document.getElementById('siteThemeBtn');
+if (siteThemeBtn) {
+  siteThemeBtn.addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    const next = cur === 'dark' ? 'light' : 'dark';
+    const apply = () => {
+      document.documentElement.setAttribute('data-theme', next);
+      try {
+        localStorage.setItem('tk_theme_mode', next);
+        localStorage.setItem('tk_theme_ts', String(Math.floor(Date.now() / 1000)));
+      } catch (e) {}
+    };
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!reduced && typeof document.startViewTransition === 'function') {
+      const r = siteThemeBtn.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      const endRadius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+      const t = document.startViewTransition(apply);
+      t.ready.then(() => {
+        document.documentElement.animate(
+          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${endRadius}px at ${x}px ${y}px)`] },
+          { duration: 520, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', pseudoElement: '::view-transition-new(root)' }
+        );
+      }).catch(() => {});
+    } else {
+      document.documentElement.classList.add('tk-theme-transitioning');
+      apply();
+      setTimeout(() => document.documentElement.classList.remove('tk-theme-transitioning'), 460);
+    }
+  });
+}
 
-    <!-- ==================== 7. آراء وتجارب أولياء الأمور ==================== -->
-    <section id="testimonials" class="py-20 bg-slate-50">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-            
-            <div class="text-center max-w-2xl mx-auto space-y-3">
-                <span class="px-3.5 py-1 rounded-xl text-xs font-black bg-amber-50 text-amber-800 border border-amber-200">
-                    قصص نجاح ملهمة
-                </span>
-                <h2 class="text-3xl font-black text-slate-900">ماذا يقول أولياء الأمور عن تجربتهم معنا؟</h2>
-                <p class="text-xs text-slate-500 font-medium">آراء وتجارب حقيقية تعكس ثقة الأسر في نتائج برامجنا التأهيلية</p>
-            </div>
+const serviceSelect = document.getElementById('service');
+document.querySelectorAll('[data-service]').forEach(a => {
+  a.addEventListener('click', () => {
+    const wanted = (a.dataset.service || '').trim();
+    if (!serviceSelect || !wanted) return;
+    const opts = Array.from(serviceSelect.options);
+    const exact = opts.find(o => o.value.trim() === wanted || o.text.trim() === wanted);
+    const partial = exact || opts.find(o => o.value.includes(wanted) || wanted.includes(o.value));
+    if (partial) {
+      serviceSelect.value = partial.value;
+    }
+  });
+});
 
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-                @foreach($testimonials as $tst)
-                <div class="bg-white rounded-3xl p-7 border border-slate-200/80 shadow-xs space-y-4 card-hover-glow flex flex-col justify-between">
-                    <div class="space-y-3">
-                        <div class="flex items-center text-amber-400 text-sm">
-                            @for($i = 1; $i <= ($tst->rating ?? 5); $i++)
-                                <i class="fa-solid fa-star"></i>
-                            @endfor
-                        </div>
-                        <p class="text-xs text-slate-700 font-medium leading-relaxed italic">
-                            "{{ $tst->feedback }}"
-                        </p>
-                    </div>
-
-                    <div class="pt-4 border-t border-slate-100 flex items-center justify-between">
-                        <div>
-                            <h4 class="font-black text-sm text-slate-900">{{ $tst->parent_name }}</h4>
-                            <span class="text-[10px] text-teal-700 font-bold">ولي أمر معتمد</span>
-                        </div>
-                        <div class="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center text-sm">
-                            <i class="fa-solid fa-quote-left"></i>
-                        </div>
-                    </div>
-                </div>
-                @endforeach
-            </div>
-
-        </div>
-    </section>
-
-    <!-- ==================== 8. نموذج حجز تقييم أولي (Booking Section) ==================== -->
-    <section id="booking" class="py-20 bg-white border-t border-slate-200">
-        <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            
-            <div class="bg-slate-50 rounded-3xl p-8 sm:p-12 border border-slate-200 shadow-xl space-y-8">
-                
-                <div class="text-center space-y-2">
-                    <div class="inline-block px-3.5 py-1 rounded-xl text-xs font-black bg-emerald-50 text-emerald-800 border border-emerald-200">
-                        احجز موعد لطفلك الآن
-                    </div>
-                    <h2 class="text-3xl font-black text-slate-900">طلب استشارة وجلسة تقييم أولي</h2>
-                    <p class="text-xs text-slate-500 font-medium">املأ البيانات وسيتواصل معك فريق الاستقبال هاتفياً لتحديد الموعد المناسب</p>
-                </div>
-
-                @if(session('booking_success'))
-                <div class="p-4 rounded-2xl bg-emerald-100 border border-emerald-300 text-emerald-900 font-bold text-xs flex items-center gap-3 animate-in fade-in">
-                    <i class="fa-solid fa-circle-check text-emerald-600 text-xl"></i>
-                    <span>{{ session('booking_success') }}</span>
-                </div>
-                @endif
-
-                <form action="{{ route('website.book') }}" method="POST" class="space-y-5 text-xs font-medium">
-                    @csrf
-                    
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                            <label class="block font-bold text-slate-700 mb-1.5">اسم ولي الأمر <span class="text-rose-500">*</span></label>
-                            <input type="text" name="parent_name" required placeholder="مثال: أ. محمد عبد الله" class="w-full p-3.5 bg-white border border-slate-200 rounded-2xl outline-none focus:border-teal-500 font-bold">
-                        </div>
-
-                        <div>
-                            <label class="block font-bold text-slate-700 mb-1.5">رقم الهاتف / الواتساب <span class="text-rose-500">*</span></label>
-                            <input type="text" name="phone" required placeholder="010XXXXXXXX" class="w-full p-3.5 bg-white border border-slate-200 rounded-2xl outline-none focus:border-teal-500 font-mono font-bold">
-                        </div>
-
-                        <div>
-                            <label class="block font-bold text-slate-700 mb-1.5">اسم الطفل <span class="text-rose-500">*</span></label>
-                            <input type="text" name="child_name" required placeholder="مثال: يوسف" class="w-full p-3.5 bg-white border border-slate-200 rounded-2xl outline-none focus:border-teal-500 font-bold">
-                        </div>
-
-                        <div>
-                            <label class="block font-bold text-slate-700 mb-1.5">عمر الطفل <span class="text-rose-500">*</span></label>
-                            <input type="text" name="child_age" required placeholder="مثال: 4 سنوات و 6 أشهر" class="w-full p-3.5 bg-white border border-slate-200 rounded-2xl outline-none focus:border-teal-500 font-bold">
-                        </div>
-
-                        <div class="sm:col-span-2">
-                            <label class="block font-bold text-slate-700 mb-1.5">البرنامج أو الخدمة المطلوبة <span class="text-rose-500">*</span></label>
-                            <select name="service" required class="w-full p-3.5 bg-white border border-slate-200 rounded-2xl outline-none focus:border-teal-500 font-bold">
-                                @foreach(\App\Http\Controllers\SettingController::getDropdownList("services") as $srv)
-                                <option value="{{ $srv }}">{{ $srv }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div class="sm:col-span-2">
-                            <label class="block font-bold text-slate-700 mb-1.5">ملاحظات إضافية عن حالة الطفل (اختياري)</label>
-                            <textarea name="notes" rows="3" placeholder="اكتب ما تلاحظه على طفلك أو أي تشخيصات سابقة..." class="w-full p-3.5 bg-white border border-slate-200 rounded-2xl outline-none focus:border-teal-500 leading-relaxed"></textarea>
-                        </div>
-                    </div>
-
-                    <button type="submit" class="w-full py-4 rounded-2xl text-white font-black text-sm shadow-xl hover:opacity-95 active:scale-95 transition flex items-center justify-center gap-2" style="background: linear-gradient(135deg, var(--brand-primary-hex, #0d9488) 0%, color-mix(in srgb, var(--brand-primary-hex, #0d9488) 85%, #000) 100%);">
-                        <i class="fa-solid fa-paper-plane text-base"></i>
-                        <span>إرسال طلب الحجز الآن</span>
-                    </button>
-
-                </form>
-
-            </div>
-
-        </div>
-    </section>
-
-    <!-- ==================== 9. التذييل ومعلومات التواصل (Footer) ==================== -->
-    <footer class="bg-slate-950 text-slate-300 pt-16 pb-12 border-t border-slate-800">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-            
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-8 text-xs">
-                
-                <!-- هوية المركز -->
-                <div class="space-y-4 md:col-span-2">
-                    <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-2xl flex items-center justify-center text-white text-lg" style="background-color: var(--brand-primary-hex, #0d9488);">
-                            <i class="fa-solid {{ $centerSettings['logo_icon'] ?? 'fa-brain' }}"></i>
-                        </div>
-                        <div>
-                            <h3 class="font-black text-base text-white">{{ $centerSettings['center_name'] ?? 'مركز الأمل للتخاطب والتأهيل' }}</h3>
-                            <p class="text-[11px] text-teal-400 font-bold">{{ $centerSettings['center_slogan'] ?? 'للتأهيل وتنمية المهارات' }}</p>
-                        </div>
-                    </div>
-
-                    <p class="text-slate-400 leading-relaxed max-w-md">
-                        مركز متخصص في رعاية وتأهيل الأطفال، علاج اضطرابات النطق والكلام، التكامل الحسي، وتعديل السلوك بأحدث التقنيات والخطط الفردية المعتمدة.
-                    </p>
-
-                    <div class="flex items-center gap-3 text-lg text-slate-400 pt-2">
-                        <a href="#" class="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 flex items-center justify-center hover:text-white transition"><i class="fa-brands fa-facebook-f"></i></a>
-                        <a href="#" class="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 flex items-center justify-center hover:text-white transition"><i class="fa-brands fa-instagram"></i></a>
-                        <a href="https://wa.me/2{{ $centerSettings['phone'] ?? '01000000000' }}" target="_blank" class="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 flex items-center justify-center transition"><i class="fa-brands fa-whatsapp"></i></a>
-                    </div>
-                </div>
-
-                <!-- روابط سريعة -->
-                <div class="space-y-3">
-                    <h4 class="font-black text-sm text-white">روابط سريعة</h4>
-                    <ul class="space-y-2 text-slate-400">
-                        <li><a href="#about" class="hover:text-white transition">عن المركز</a></li>
-                        <li><a href="#gallery" class="hover:text-white transition">مرافق وقاعات المركز</a></li>
-                        <li><a href="#programs" class="hover:text-white transition">البرامج والتخصصات</a></li>
-                        <li><a href="#specialists" class="hover:text-white transition">فريق الأخصائيين</a></li>
-                        <li><a href="#booking" class="hover:text-white transition">حجز استشارة</a></li>
-                        <li><a href="{{ route('parent.bookings.track') }}" class="hover:text-teal-400 transition">متابعة طلب الحجز</a></li>
-                        <li><a href="{{ route('parent.portal') }}" class="hover:text-white transition">بوابة أولياء الأمور</a></li>
-                        <li><a href="{{ route('dashboard') }}" class="hover:text-white transition">لوحة تحكم الإدارة</a></li>
-                    </ul>
-                </div>
-
-                <!-- أوقات العمل والاتصال -->
-                <div class="space-y-3">
-                    <h4 class="font-black text-sm text-white">معلومات الاتصال</h4>
-                    <ul class="space-y-2 text-slate-400">
-                        <li class="flex items-center gap-2">
-                            <i class="fa-solid fa-phone text-teal-400"></i>
-                            <span class="font-mono">{{ $centerSettings['phone'] ?? '01012345678' }}</span>
-                        </li>
-                        <li class="flex items-center gap-2">
-                            <i class="fa-solid fa-clock text-teal-400"></i>
-                            <span>السبت - الخميس: 9:00 ص - 9:00 م</span>
-                        </li>
-                        <li class="flex items-center gap-2">
-                            <i class="fa-solid fa-location-dot text-teal-400"></i>
-                            <span>{{ $centerSettings['address'] ?? 'القاهرة - مصر' }}</span>
-                        </li>
-                    </ul>
-                </div>
-
-            </div>
-
-            <!-- حقوق الملكية -->
-            <div class="pt-8 border-t border-slate-800 text-center text-[11px] text-slate-500 font-medium">
-                جميع الحقوق محفوظة © {{ date('Y') }} {{ $centerSettings['center_name'] ?? 'مركز الأمل' }} — مدعوم بنظام نبض التأهيل الإلكتروني.
-            </div>
-
-        </div>
-    </footer>
-
+@if($errors->any() || session('booking_success'))
+  document.getElementById('book')?.scrollIntoView({ behavior: 'smooth' });
+@endif
+</script>
 </body>
 </html>

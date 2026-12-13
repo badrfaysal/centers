@@ -3,7 +3,7 @@
 @section('title', 'ملاحظات وشكاوى ومقترحات أولياء الأمور')
 
 @section('content')
-<div class="space-y-8" x-data="{ 
+<div class="space-y-5" x-data="{
     activeTab: '{{ request('tab', 'messages') }}',
     replyModalOpen: false,
     selectedMessage: null,
@@ -13,333 +13,210 @@
     }
 }">
 
-    <!-- ==================== الترويسة وأزرار التحكم ==================== -->
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+    <!-- الترويسة -->
+    <div class="tk-head">
         <div>
-            <div class="flex items-center gap-3">
-                <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-white text-xl shadow-lg relative bg-teal-600">
-                    <i class="fa-solid fa-envelope-open-text"></i>
-                    @if($newNotesCount > 0)
-                        <span class="absolute -top-1 -right-1 w-4 h-4 bg-rose-500 rounded-full ring-2 ring-white animate-ping"></span>
-                        <span class="absolute -top-1 -right-1 w-4 h-4 bg-rose-600 rounded-full ring-2 ring-white flex items-center justify-center text-[9px] font-black">!</span>
-                    @endif
-                </div>
-                <div>
-                    <div class="flex items-center gap-2">
-                        <h2 class="text-2xl font-black text-slate-800">ملاحظات وشكاوى ومقترحات أولياء الأمور</h2>
-                        @if($newNotesCount > 0)
-                        <span class="px-2.5 py-0.5 rounded-full text-xs font-black bg-rose-100 text-rose-800 border border-rose-200 animate-pulse">
-                            {{ $newNotesCount }} ملاحظة جديدة بانتظار الرد
-                        </span>
-                        @endif
-                    </div>
-                    <p class="text-xs text-slate-500 font-semibold mt-0.5">متابعة الرسائل المباشرة، الشكاوى، استفسارات الأهالي، وتقييمات خدمات المركز</p>
-                </div>
-            </div>
+            <h1>ملاحظات وشكاوى أولياء الأمور</h1>
+            <p>متابعة الرسائل المباشرة، الشكاوى، استفسارات الأهالي، وتقييمات خدمات المركز</p>
         </div>
+        <button type="button" @click="activeTab = activeTab === 'ratings' ? 'messages' : 'ratings'" class="tk-btn sun">
+            <i class="fa-solid fa-star text-xs"></i>
+            <span x-text="activeTab === 'ratings' ? 'عرض الرسائل والملاحظات' : 'تقييمات المركز ({{ $totalRatingsCount }})'"></span>
+        </button>
     </div>
 
-    <!-- رسائل النجاح إن وجدت -->
     @if(session('success'))
-    <div class="bg-emerald-50 border border-emerald-200 text-emerald-800 p-4 rounded-2xl text-xs font-bold flex items-center gap-3 animate-in fade-in">
-        <i class="fa-solid fa-circle-check text-emerald-600 text-lg"></i>
+    <div class="bg-[#D5F7EA] text-[#075A41] px-5 py-3.5 rounded-2xl text-sm font-bold flex items-center gap-3">
+        <i class="fa-solid fa-circle-check text-lg"></i>
         <span>{{ session('success') }}</span>
     </div>
     @endif
 
-    <!-- ==================== كروت التنبيهات والإحصائيات ==================== -->
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        
-        <!-- 1. ملاحظات جديدة بانتظار الرد (تنبيه أحمر نابض) -->
-        <div class="bg-white rounded-3xl p-5 border shadow-sm relative overflow-hidden transition group {{ $newNotesCount > 0 ? 'border-rose-300 ring-2 ring-rose-400/20 bg-rose-50/20' : 'border-slate-100' }}">
-            @if($newNotesCount > 0)
-                <span class="absolute top-0 right-0 w-24 h-24 bg-rose-500/10 rounded-full blur-xl"></span>
-            @endif
-            <div class="flex items-center justify-between">
-                <div>
-                    <span class="text-[11px] font-extrabold uppercase {{ $newNotesCount > 0 ? 'text-rose-600' : 'text-slate-400' }}">
-                        بانتظار الرد العاجل:
-                    </span>
-                    <h3 class="text-3xl font-black mt-1 {{ $newNotesCount > 0 ? 'text-rose-600' : 'text-slate-800' }}">
-                        {{ $newNotesCount }}
-                    </h3>
-                    <p class="text-[10px] font-bold text-slate-400 mt-0.5">رسائل وملاحظات جديدة</p>
-                </div>
-                <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-xl {{ $newNotesCount > 0 ? 'bg-rose-100 text-rose-600 animate-bounce' : 'bg-slate-100 text-slate-400' }}">
-                    <i class="fa-solid fa-bell"></i>
-                </div>
-            </div>
-        </div>
-
-        <!-- 2. ملاحظات عاجلة وهامة -->
-        <div class="bg-white rounded-3xl p-5 border border-slate-100 shadow-sm flex items-center justify-between">
-            <div>
-                <span class="text-[11px] font-extrabold text-amber-800 uppercase">ملاحظات مصنفة كـ عاجلة:</span>
-                <h3 class="text-3xl font-black text-amber-800 mt-1">{{ $urgentNotesCount }}</h3>
-                <p class="text-[10px] text-amber-700 font-bold mt-0.5">تحتاج متابعة إدارية </p>
-            </div>
-            <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center text-xl">
-                <i class="fa-solid fa-bolt"></i>
-            </div>
-        </div>
-
-        <!-- 3. ملاحظات تم الرد عليها وحلها -->
-        <div class="bg-white rounded-3xl p-5 border border-slate-100 shadow-sm flex items-center justify-between">
-            <div>
-                <span class="text-[11px] font-extrabold text-slate-400 uppercase">تم الرد والمعالجة:</span>
-                <h3 class="text-3xl font-black text-emerald-700 mt-1">{{ $resolvedNotesCount }}</h3>
-                <p class="text-[10px] text-emerald-600 font-bold mt-0.5">ردود معتمدة للأهل </p>
-            </div>
-            <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl">
-                <i class="fa-solid fa-circle-check"></i>
-            </div>
-        </div>
-
-        <!-- 4. تقييمات ومقترحات المركز -->
-        <div class="bg-white rounded-3xl p-5 border border-slate-100 shadow-sm flex items-center justify-between">
-            <div>
-                <span class="text-[11px] font-extrabold text-slate-400 uppercase">تقييمات ومقترحات المركز:</span>
-                <h3 class="text-3xl font-black text-purple-700 mt-1">{{ $totalRatingsCount }}</h3>
-                <p class="text-[10px] text-purple-600 font-bold mt-0.5">آراء وتغذية راجعة </p>
-            </div>
-            <div class="w-12 h-12 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center text-xl">
-                <i class="fa-solid fa-star"></i>
-            </div>
-        </div>
-
+    <!-- كروت الإحصائيات -->
+    <div class="tk-stats">
+        <div class="tk-stat">بانتظار الرد<b>{{ $newNotesCount }}</b></div>
+        <div class="tk-stat">عاجلة<b>{{ $urgentNotesCount }}</b></div>
+        <div class="tk-stat">تم الرد<b>{{ $resolvedNotesCount }}</b></div>
+        <div class="tk-stat">تقييمات<b>{{ $totalRatingsCount }}</b></div>
     </div>
 
-    <!-- ==================== شريط الفلاتر والبحث ==================== -->
-    <div class="bg-white rounded-3xl p-5 border border-slate-100 shadow-sm space-y-4">
-        
+    <!-- شريط الفلاتر والبحث -->
+    <div class="tk-card">
         <div class="flex flex-wrap items-center justify-between gap-3">
-            
-            <!-- أزرار التصفية السريعة -->
-            <div class="flex flex-wrap items-center gap-2 text-xs font-bold">
-                <a href="{{ route('admin.parent-notes.index') }}" class="px-3.5 py-2 rounded-xl transition {{ !request()->hasAny(['filter', 'recipient']) ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
+            <div class="flex flex-wrap items-center gap-2">
+                <a href="{{ route('admin.parent-notes.index') }}" class="tk-btn sm {{ !request()->hasAny(['filter', 'recipient']) ? '' : 'soft' }}">
                     الكل ({{ $messages->total() }})
                 </a>
-
-                <a href="{{ route('admin.parent-notes.index', ['recipient' => 'center']) }}" class="px-3.5 py-2 rounded-xl transition {{ request('recipient') === 'center' ? 'bg-purple-600 text-white' : 'bg-purple-50 text-purple-800 hover:bg-purple-100 border border-purple-200' }}">
+                <a href="{{ route('admin.parent-notes.index', ['recipient' => 'center']) }}" class="tk-btn sm {{ request('recipient') === 'center' ? '' : 'soft' }}">
                     موجهة لإدارة المركز
                 </a>
             </div>
-
-            <!-- تبديل إلى تبويب تقييمات المركز -->
-            <button type="button" @click="activeTab = activeTab === 'ratings' ? 'messages' : 'ratings'" class="px-4 py-2 rounded-xl border text-xs font-bold transition flex items-center gap-1.5" :class="activeTab === 'ratings' ? 'bg-amber-500 text-white border-amber-500' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'">
-                <i class="fa-solid fa-star"></i>
-                <span x-text="activeTab === 'ratings' ? 'عرض الرسائل والملاحظات' : 'عرض تقييمات ومقترحات المركز (' + {{ $totalRatingsCount }} + ')'"></span>
-            </button>
-
         </div>
 
-        <!-- حقل البحث -->
-        <form action="{{ route('admin.parent-notes.index') }}" method="GET" class="flex gap-2 text-xs">
-            <div class="relative flex-1">
-                <i class="fa-solid fa-magnifying-glass absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
-                <input type="text" name="search" value="{{ request('search') }}" placeholder="ابحث باسم ولي الأمر، كود الطفل (CH-1001)، اسم الطفل، أو نص الملاحظة..." class="w-full pl-3 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:bg-white font-semibold">
+        <form action="{{ route('admin.parent-notes.index') }}" method="GET" class="flex flex-wrap gap-2">
+            <div class="relative flex-1 min-w-[220px]">
+                <i class="fa-solid fa-magnifying-glass absolute right-4 top-1/2 -translate-y-1/2 text-[#55507A]"></i>
+                <input type="text" name="search" value="{{ request('search') }}" placeholder="ابحث باسم ولي الأمر، كود الطفل (CH-1001)، اسم الطفل، أو نص الملاحظة..." class="tk-field w-full pr-10 rounded-full">
             </div>
-            <button type="submit" class="px-5 py-2.5 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white font-bold transition flex items-center gap-1.5 shrink-0">
-                <span>بحث</span>
-            </button>
+            <button type="submit" class="tk-btn">بحث</button>
             @if(request()->hasAny(['search', 'filter', 'recipient']))
-            <a href="{{ route('admin.parent-notes.index') }}" class="px-3.5 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold transition flex items-center justify-center" title="إلغاء الفلترة">
+            <a href="{{ route('admin.parent-notes.index') }}" class="tk-btn soft px-4" title="إلغاء الفلترة">
                 <i class="fa-solid fa-rotate-left"></i>
             </a>
             @endif
         </form>
-
     </div>
 
-    <!-- ==================== تبويب 1: قائمة رسائل وشكاوى أولياء الأمور ==================== -->
+    <!-- تبويب 1: قائمة رسائل وشكاوى أولياء الأمور -->
     <div x-show="activeTab === 'messages'" class="space-y-4">
-        
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             @forelse($messages as $msg)
-            <div class="bg-white rounded-3xl p-6 border shadow-sm space-y-4 transition hover:border-slate-300 {{ !$msg->doctor_reply ? 'border-rose-200 bg-rose-50/10' : 'border-slate-100' }}">
-                
-                <!-- رأس كارت الرسالة -->
-                <div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
-                    <div class="flex items-center gap-3">
-                        <img src="{{ $msg->child ? $msg->child->avatar_url : 'https://api.dicebear.com/7.x/bottts/svg?seed=child' }}" class="w-12 h-12 rounded-2xl object-cover ring-2 ring-slate-100 p-0.5">
-                        <div>
-                            <div class="flex items-center gap-2">
-                                <h4 class="font-extrabold text-sm text-slate-900">{{ $msg->parent_name }}</h4>
-                                @if($msg->child)
-                                <span class="text-[11px] text-slate-500 font-bold">(والد: <a href="{{ route('children.show', $msg->child) }}" class="text-teal-700 hover:underline">{{ $msg->child->name }}</a>)</span>
-                                @endif
+            <article class="tk-card justify-between" style="border: 2px solid {{ !$msg->doctor_reply ? '#FF8F82' : '#EEE8FF' }};">
+                <div class="space-y-3">
+                    <!-- رأس الكارت -->
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <span class="tk-ava">{{ mb_substr($msg->parent_name, 0, 1) }}</span>
+                            <div>
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <strong class="text-[15px] text-[#221A45]">{{ $msg->parent_name }}</strong>
+                                    @if($msg->child)
+                                    <span class="text-xs text-[#55507A]">(والد: <a href="{{ route('children.show', $msg->child) }}" class="font-bold text-[#6C43E0] hover:underline">{{ $msg->child->name }}</a>)</span>
+                                    @endif
+                                </div>
+                                <div class="flex items-center gap-2 mt-0.5 text-[12px] text-[#55507A]">
+                                    <span>{{ $msg->created_at ? $msg->created_at->diffForHumans() : '' }}</span>
+                                    <span>•</span>
+                                    <span class="tk-tag text-[11px] py-0.5 px-2.5">{{ $msg->recipient_type === 'center' ? 'إدارة المركز' : 'الأخصائي المعالج' }}</span>
+                                </div>
                             </div>
-                            
-                            <div class="flex flex-wrap items-center gap-2 mt-0.5 text-[10px]">
-                                <span class="font-mono text-slate-400">{{ $msg->created_at ? $msg->created_at->diffForHumans() : '' }}</span>
-                                <span class="px-2 py-0.5 rounded-md font-bold {{ $msg->recipient_type === 'center' ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800' }}">
-                                    موجه إلى: {{ $msg->recipient_type === 'center' ? 'إدارة المركز' : 'الأخصائي المعالج' }}
-                                </span>
-                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-1.5">
+                            @if($msg->is_urgent)
+                                <span class="tk-tag warn">عاجل</span>
+                            @endif
+                            @if($msg->doctor_reply)
+                                <span class="tk-tag ok">تم الرد</span>
+                            @else
+                                <span class="tk-tag bad">بانتظار الرد</span>
+                            @endif
                         </div>
                     </div>
 
-                    <!-- شارات الحالة والأهمية -->
-                    <div class="flex flex-col items-end gap-1 shrink-0">
-                        @if($msg->doctor_reply)
-                            <span class="px-2.5 py-1 rounded-xl text-[11px] font-black bg-emerald-100 text-emerald-800 flex items-center gap-1">
-                                <i class="fa-solid fa-check text-[10px]"></i> تم الرد
-                            </span>
-                        @else
-                            <span class="px-2.5 py-1 rounded-xl text-[11px] font-black bg-rose-100 text-rose-800 flex items-center gap-1.5 shadow-2xs">
-                                <span class="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span>
-                                <span>جديدة بانتظار الرد</span>
-                            </span>
-                        @endif
-
-                        @if($msg->is_urgent)
-                            <span class="px-2 py-0.5 rounded-lg text-[10px] font-black bg-amber-100 text-amber-900 flex items-center gap-1">
-                                <i class="fa-solid fa-bolt text-amber-600"></i> عاجل وهام
-                            </span>
-                        @endif
-                    </div>
-                </div>
-
-                <!-- واجهة الشات المصغرة داخل الكارت -->
-                <div class="flex-1 bg-slate-50/50 rounded-2xl p-4 border border-slate-100 space-y-4" style="background-image: url('data:image/svg+xml,%3Csvg width=\'10\' height=\'10\' viewBox=\'0 0 20 20\' xmlns=\'http://www.w3.org/2000/svg\'%3E%3Cg fill=\'%23000000\' fill-opacity=\'0.02\' fill-rule=\'evenodd\'%3E%3Ccircle cx=\'3\' cy=\'3\' r=\'3\'/%3E%3C/g%3E%3C/svg%3E');">
-                    
-                    <!-- محتوى رسالة ولي الأمر (مستلمة) -->
-                    <div class="flex flex-col items-start max-w-[90%] self-start">
-                        <div class="bg-white p-3 rounded-2xl rounded-tr-none border border-slate-200 shadow-sm relative text-xs">
+                    <!-- رسالة ولي الأمر والرد -->
+                    <div class="flex flex-col gap-2.5">
+                        <div class="tk-bubble">
                             @if($msg->subject)
-                            <h5 class="font-black text-[10px] text-slate-800 mb-1 border-b border-slate-100 pb-1">{{ $msg->subject }}</h5>
+                            <div class="font-extrabold text-[13px] text-[#6A4B0A] mb-1">{{ $msg->subject }}</div>
                             @endif
-                            <p class="text-slate-700 leading-relaxed font-medium whitespace-pre-wrap">{{ $msg->message }}</p>
+                            <p class="text-[14px] leading-relaxed whitespace-pre-wrap">{{ $msg->message }}</p>
                         </div>
-                    </div>
 
-                    <!-- الرد الرسمي المسجل إن وجد (مرسلة) -->
-                    @if($msg->doctor_reply)
-                    <div class="flex flex-col items-end max-w-[90%] self-end mt-2 ml-auto">
-                        <div class="flex items-end gap-2 mb-1 px-1 flex-row-reverse">
-                            @if($msg->recipient_type === 'specialist')
-                                <span class="text-[9px] font-bold text-teal-700">{{ $msg->replied_by }}</span>
-                            @else
-                                <span class="text-[9px] font-bold text-teal-700">الإدارة ({{ $msg->replied_by }})</span>
-                            @endif
-                            <span class="text-[8px] text-teal-600/70 font-mono">{{ $msg->replied_at ? $msg->replied_at->format('h:i A') : '' }}</span>
+                        @if($msg->doctor_reply)
+                        <div class="tk-reply">
+                            <div class="flex items-center justify-between text-[12px] font-bold text-[#0A4A6E] mb-1">
+                                <span>{{ $msg->recipient_type === 'specialist' ? $msg->replied_by : 'الإدارة (' . $msg->replied_by . ')' }}</span>
+                                <span class="font-mono">{{ $msg->replied_at ? $msg->replied_at->format('h:i A') : '' }}</span>
+                            </div>
+                            <p class="text-[14px] leading-relaxed whitespace-pre-wrap">{{ $msg->doctor_reply }}</p>
                         </div>
-                        <div class="bg-teal-50 p-3 rounded-2xl rounded-tl-none border border-teal-100 shadow-sm text-xs">
-                            <p class="text-teal-900 leading-relaxed font-semibold whitespace-pre-wrap">{{ $msg->doctor_reply }}</p>
-                        </div>
+                        @endif
                     </div>
-                    @endif
                 </div>
 
-                <!-- نموذج الرد الفوري -->
-                <div x-data="{ showEdit: {{ $msg->doctor_reply ? 'false' : 'true' }} }" class="pt-2 border-t border-slate-100">
-                    @if($msg->doctor_reply)
-                    <div class="flex justify-end mb-2">
-                        <button type="button" @click="showEdit = !showEdit" class="text-[10px] text-slate-400 hover:text-teal-600 font-bold flex items-center gap-1 transition">
-                            <i class="fa-solid fa-pen-to-square"></i> تعديل الرد
-                        </button>
-                    </div>
-                    @endif
-                    
-                    <form x-show="showEdit" x-transition action="{{ route('admin.parent-notes.reply', $msg) }}" method="POST">
+                <!-- نموذج الرد الفوري والإجراءات -->
+                <div x-data="{ showEdit: {{ $msg->doctor_reply ? 'false' : 'true' }} }" class="space-y-2.5 pt-2 border-t border-[#F0EBFA]">
+                    <form x-show="showEdit" x-transition action="{{ route('admin.parent-notes.reply', $msg) }}" method="POST" class="space-y-2">
                         @csrf
-                        
-                        <div class="flex items-center justify-between text-[11px] font-bold mb-2">
-                            <span class="text-slate-500"><i class="fa-solid fa-pen-nib ml-1 text-teal-600"></i> {{ $msg->doctor_reply ? 'تحديث الرد:' : 'كتابة الرد:' }}</span>
-                            
-                            @if($msg->recipient_type === 'specialist')
-                                <input type="hidden" name="replied_by" value="الأخصائي {{ $msg->child->main_specialist ?? 'المعالج' }}">
-                            @else
-                                <select name="replied_by" class="p-1 bg-slate-50 border border-slate-200 rounded-lg text-[10px] font-bold outline-none focus:bg-white">
-                                    <option value="إدارة المركز العامة">إدارة المركز العامة</option>
-                                    <option value="د. أحمد يسري (المشرف الطبي)">د. أحمد يسري (المشرف الطبي)</option>
-                                    <option value="خدمة العملاء ورعاية الأهالي">خدمة العملاء ورعاية الأهالي</option>
-                                </select>
-                            @endif
-                        </div>
-                        
+                        @if($msg->recipient_type === 'specialist')
+                            <input type="hidden" name="replied_by" value="الأخصائي {{ $msg->child->main_specialist ?? 'المعالج' }}">
+                        @else
+                            <select name="replied_by" class="tk-field w-full text-xs py-1.5 min-h-[38px]">
+                                <option value="إدارة المركز العامة">إدارة المركز العامة</option>
+                                <option value="د. أحمد يسري (المشرف الطبي)">د. أحمد يسري (المشرف الطبي)</option>
+                                <option value="خدمة العملاء ورعاية الأهالي">خدمة العملاء ورعاية الأهالي</option>
+                            </select>
+                        @endif
+
                         <div class="flex gap-2">
-                            <textarea name="admin_reply" required rows="1" placeholder="{{ $msg->doctor_reply ? 'قم بتعديل الرد هنا...' : 'اكتب ردك لولي الأمر ليظهر له فوراً...' }}" class="flex-1 p-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white text-[11px] font-bold leading-relaxed resize-none min-h-[40px]">{{ $msg->doctor_reply }}</textarea>
-                            
-                            <button type="submit" class="px-4 py-2 rounded-xl text-white font-black text-[11px] shadow-sm transition hover:bg-teal-700 flex items-center justify-center gap-1.5 shrink-0 self-end" style="background-color: #0d9488;">
-                                <i class="fa-solid fa-paper-plane"></i>
-                                <span class="hidden sm:inline">{{ $msg->doctor_reply ? 'تحديث' : 'إرسال' }}</span>
+                            <input type="text" name="admin_reply" required value="{{ $msg->doctor_reply }}" placeholder="{{ $msg->doctor_reply ? 'قم بتعديل الرد هنا...' : 'اكتب ردك...' }}" class="tk-field flex-1 rounded-full">
+                            <button type="submit" class="tk-btn shrink-0">
+                                {{ $msg->doctor_reply ? 'تحديث' : 'إرسال' }}
                             </button>
                         </div>
                     </form>
-                </div>
 
-                <!-- أزرار الإجراءات السفلية -->
-                <div class="pt-2 flex items-center justify-between text-xs">
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center justify-between text-xs">
+                        <div class="flex items-center gap-2">
+                            @if($msg->doctor_reply)
+                            <button type="button" @click="showEdit = !showEdit" class="tk-btn soft sm">
+                                تعديل الرد
+                            </button>
+                            @endif
 
-                        @if($msg->child && $msg->child->phone)
-                        <a href="https://wa.me/2{{ $msg->child->phone }}" target="_blank" class="px-3 py-1.5 rounded-xl text-[11px] font-black bg-emerald-500 text-white hover:bg-emerald-600 shadow-sm transition flex items-center gap-1.5">
-                            <i class="fa-brands fa-whatsapp text-[12px]"></i>
-                            <span class="text-white">مراسلة واتساب</span>
-                        </a>
-                        @endif
+                            @if($msg->child && $msg->child->phone)
+                            <a href="https://wa.me/2{{ $msg->child->phone }}" target="_blank" class="tk-btn green sm">
+                                <i class="fa-brands fa-whatsapp"></i>
+                                <span>واتساب</span>
+                            </a>
+                            @endif
+                        </div>
+
+                        <form action="{{ route('admin.parent-notes.destroy', $msg) }}" method="POST" onsubmit="return confirm('هل أنت متأكد من رغبتك في حذف هذه الملاحظة؟')">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="tk-btn red sm px-3" title="حذف">
+                                <i class="fa-regular fa-trash-can"></i>
+                            </button>
+                        </form>
                     </div>
-
-                    <!-- حذف الملاحظة -->
-                    <form action="{{ route('admin.parent-notes.destroy', $msg) }}" method="POST" onsubmit="return confirm('هل أنت متأكد من رغبتك في حذف هذه الملاحظة؟')">
-                        @csrf
-                        @method('DELETE')
-                        <button type="submit" class="text-slate-400 hover:text-rose-600 transition text-[11px] font-bold" title="حذف">
-                            <i class="fa-regular fa-trash-can"></i>
-                        </button>
-                    </form>
                 </div>
-
-            </div>
+            </article>
             @empty
-            <div class="col-span-2 py-16 text-center text-slate-400 text-xs bg-white rounded-3xl border border-slate-100 p-8 space-y-2">
-                <i class="fa-solid fa-envelope-circle-check text-4xl text-slate-300"></i>
-                <p class="font-extrabold text-sm text-slate-700">لا توجد ملاحظات أو شكاوى مسجلة تطابق معايير البحث.</p>
-                <p class="text-slate-400">أي رسالة يكتبها ولي الأمر في بوابته ستظهر هنا فوراً مع تنبيه باللون الأحمر!</p>
+            <div class="col-span-full tk-card items-center py-12 text-center">
+                <i class="fa-solid fa-envelope-circle-check text-4xl text-[#C7B2FF]"></i>
+                <p class="font-extrabold text-[16px] text-[#221A45]">لا توجد ملاحظات أو شكاوى مسجلة تطابق معايير البحث.</p>
             </div>
             @endforelse
         </div>
 
-        <div class="p-4 bg-white rounded-2xl border border-slate-100">
+        @if($messages->hasPages())
+        <div class="tk-card">
             {{ $messages->links() }}
         </div>
-
+        @endif
     </div>
 
-    <!-- ==================== تبويب 2: تقييمات ومقترحات أولياء الأمور لإدارة المركز ==================== -->
-    <div x-show="activeTab === 'ratings'" class="space-y-6">
-        <div>
-            <h3 class="font-black text-lg text-slate-800">تقييمات ومقترحات أولياء الأمور السرية لإدارة المركز</h3>
-            <p class="text-xs text-slate-400 font-semibold mt-0.5">تقييمات الأهالي لخدمات ومرافق المركز لتحسين جودة الرعاية والتأهيل</p>
-        </div>
-
+    <!-- تبويب 2: تقييمات ومقترحات المركز -->
+    <div x-show="activeTab === 'ratings'" class="space-y-4">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             @forelse($ratings as $rt)
-            <div class="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm space-y-3 text-xs">
-                <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-                    <div>
-                        <h4 class="font-black text-sm text-slate-900">{{ $rt->parent_name }}</h4>
-                        <p class="text-[11px] text-slate-400">والد الطفل: {{ $rt->child ? $rt->child->name : '' }} • <span class="font-bold text-teal-700">تقييم خدمة المركز</span></p>
+            <div class="tk-card">
+                <div class="flex items-center justify-between pb-2 border-b border-[#F0EBFA]">
+                    <div class="flex items-center gap-2.5">
+                        <span class="tk-ava">{{ mb_substr($rt->parent_name, 0, 1) }}</span>
+                        <div>
+                            <h4 class="font-extrabold text-[15px] text-[#221A45]">{{ $rt->parent_name }}</h4>
+                            <p class="text-[12px] text-[#55507A]">والد الطفل: {{ $rt->child ? $rt->child->name : '' }}</p>
+                        </div>
                     </div>
 
-                    <div class="flex items-center text-amber-400 text-sm">
+                    <div class="flex items-center text-[#FFB03A] text-sm">
                         @for($i = 1; $i <= 5; $i++)
-                            <i class="fa-solid fa-star {{ $i <= $rt->rating ? 'text-amber-400' : 'text-slate-200' }}"></i>
+                            <i class="fa-solid fa-star {{ $i <= $rt->rating ? 'text-[#FFB03A]' : 'text-[#E4D9FF]' }}"></i>
                         @endfor
                     </div>
                 </div>
 
                 @if($rt->feedback)
-                <p class="text-slate-700 font-medium leading-relaxed bg-slate-50 p-3.5 rounded-2xl border border-slate-100">
-                    "{{ $rt->feedback }}"
-                </p>
+                <p class="tk-bubble text-[14px]">"{{ $rt->feedback }}"</p>
                 @endif
 
-                <span class="text-[10px] text-slate-400 font-mono block text-left">{{ $rt->created_at ? $rt->created_at->diffForHumans() : '' }}</span>
+                <span class="text-[11px] text-[#55507A] font-mono">{{ $rt->created_at ? $rt->created_at->diffForHumans() : '' }}</span>
             </div>
             @empty
-            <div class="col-span-2 p-12 text-center bg-white rounded-3xl border border-slate-100 text-slate-400 text-xs font-bold">
+            <div class="col-span-full tk-card items-center py-12 text-center text-[#55507A] font-bold">
                 لا توجد تقييمات مسجلة بعد.
             </div>
             @endforelse

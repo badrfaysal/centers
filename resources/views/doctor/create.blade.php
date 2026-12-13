@@ -196,26 +196,207 @@
     get currentChild() {
         return this.children.find(c => c.id == this.selectedChildId) || null;
     },
+    // ==================== AI Voice-to-Session Assistant ====================
+    aiQuickNotes: '',
+    aiRecording: false,
+    aiRecSeconds: 0,
+    aiRecTimer: null,
+    aiMediaRecorder: null,
+    aiAudioChunks: [],
+    aiBusy: false,
+    aiError: '',
+    aiQuotaExhausted: false,
+    aiSuccessMsg: '',
+    aiTranscript: '',
+    aiParentSummary: '',
+    aiModelMeta: '',
+    aiCopied: false,
+    _skipGoalReloadOnce: false,
+
+    async toggleAiVoiceRecord() {
+        if (this.aiRecording) {
+            this.stopAiVoiceAndParse();
+            return;
+        }
+        this.aiError = '';
+        this.aiQuotaExhausted = false;
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            this.aiError = 'متصفحك لا يدعم تسجيل الصوت المباشر. يمكنك كتابة الملاحظات السريعة بالأسفل والضغط على تحليل ذكي.';
+            return;
+        }
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+                ? 'audio/webm;codecs=opus'
+                : (MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '');
+            this.aiAudioChunks = [];
+            this.aiMediaRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+            this.aiMediaRecorder.ondataavailable = (ev) => {
+                if (ev.data && ev.data.size > 0) this.aiAudioChunks.push(ev.data);
+            };
+            this.aiMediaRecorder.onstop = () => {
+                stream.getTracks().forEach(t => t.stop());
+                const blob = new Blob(this.aiAudioChunks, { type: this.aiMediaRecorder.mimeType || 'audio/webm' });
+                if (blob.size > 500) {
+                    this.sendAiSessionParse(blob);
+                } else {
+                    this.aiError = 'التسجيل الصوتي قصير جداً، يرجى المحاولة مرة أخرى.';
+                }
+            };
+            this.aiMediaRecorder.start();
+            this.aiRecording = true;
+            this.aiRecSeconds = 0;
+            this.aiRecTimer = setInterval(() => { this.aiRecSeconds++; }, 1000);
+        } catch (err) {
+            this.aiError = 'يرجى السماح بصلاحية الميكروفون للمتصفح لتسجيل الجلسة صوتياً.';
+        }
+    },
+
+    stopAiVoiceAndParse() {
+        this.aiRecording = false;
+        if (this.aiRecTimer) {
+            clearInterval(this.aiRecTimer);
+            this.aiRecTimer = null;
+        }
+        if (this.aiMediaRecorder && this.aiMediaRecorder.state !== 'inactive') {
+            this.aiMediaRecorder.stop();
+        }
+    },
+
+    formatRecTime(sec) {
+        const m = String(Math.floor(sec / 60)).padStart(2, '0');
+        const s = String(sec % 60).padStart(2, '0');
+        return m + ':' + s;
+    },
+
+    async sendAiSessionParse(audioBlob = null) {
+        if (!audioBlob && !this.aiQuickNotes.trim()) {
+            this.aiError = 'سجّل صوتك أو اكتب ملاحظة سريعة أولاً ليملأ الذكاء الاصطناعي بيانات الجلسة.';
+            return;
+        }
+        this.aiBusy = true;
+        this.aiError = '';
+        this.aiQuotaExhausted = false;
+        this.aiSuccessMsg = '';
+        this.aiModelMeta = '';
+
+        try {
+            const fd = new FormData();
+            if (audioBlob) {
+                fd.append('audio', audioBlob, 'session_voice.webm');
+            }
+            if (this.aiQuickNotes.trim()) {
+                fd.append('quick_notes', this.aiQuickNotes.trim());
+            }
+            if (this.selectedChildId) {
+                fd.append('selected_child_id', this.selectedChildId);
+            }
+
+            const res = await fetch('{{ route('ai.specialist.parse_session') }}', {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content
+                },
+                body: fd
+            });
+            const json = await res.json();
+
+            if (!res.ok || !json.ok) {
+                this.aiQuotaExhausted = !!json.quota_exhausted;
+                this.aiError = json.message || 'تعذر تحليل بيانات الجلسة عبر الذكاء الاصطناعي.';
+                return;
+            }
+
+            const d = json.data || {};
+            // 1. Match child if identified
+            if (d.child_id && this.children.some(c => String(c.id) === String(d.child_id))) {
+                if (Array.isArray(d.goals) && d.goals.length > 0) {
+                    this._skipGoalReloadOnce = true;
+                }
+                this.selectedChildId = String(d.child_id);
+            }
+            // 2. Date / time / room / type
+            const form = this.$refs.sessionForm;
+            if (form) {
+                if (d.session_date && /^\d{4}-\d{2}-\d{2}$/.test(d.session_date)) {
+                    const el = form.querySelector('input[name=session_date]');
+                    if (el) el.value = d.session_date;
+                }
+                if (d.session_time) {
+                    const el = form.querySelector('input[name=session_time]');
+                    if (el) el.value = d.session_time;
+                }
+                if (d.room_name) {
+                    const sel = form.querySelector('select[name=room_name]');
+                    if (sel) {
+                        const match = Array.from(sel.options).find(o => o.value === d.room_name || o.value.includes(d.room_name) || d.room_name.includes(o.value));
+                        if (match) sel.value = match.value;
+                    }
+                }
+                if (d.session_type) {
+                    const sel = form.querySelector('select[name=session_type]');
+                    if (sel) {
+                        const match = Array.from(sel.options).find(o => o.value === d.session_type || o.value.includes(d.session_type) || d.session_type.includes(o.value));
+                        if (match) sel.value = match.value;
+                    }
+                }
+            }
+            // 3. Mood, goals, clinical notes, home exercise
+            if (d.child_mood) this.mood = d.child_mood;
+            if (Array.isArray(d.goals) && d.goals.length > 0) {
+                this.goals = d.goals.map(g => ({
+                    text: g.text || '',
+                    percentage: Number(g.percentage || 0),
+                    fromPrevious: false
+                })).filter(g => g.text);
+            }
+            if (d.clinical_notes) this.clinicalNotes = d.clinical_notes;
+            if (d.home_exercise) this.homeExercise = d.home_exercise;
+
+            this.aiTranscript = d.transcript || '';
+            this.aiParentSummary = d.parent_whatsapp_summary || '';
+            this.aiModelMeta = json.switched_from
+                ? ('تم التبديل تلقائياً إلى ' + json.model_used + ' • ' + (json.tokens || 0) + ' توكن')
+                : (json.model_used + ' • ' + (json.tokens || 0) + ' توكن');
+            this.aiSuccessMsg = 'تم ملء بيانات الجلسة والأهداف والواجب تلقائياً! راجع الحقول ثم اضغط حفظ.';
+            if (window.TkSoundEngine) window.TkSoundEngine.play('success');
+        } catch (err) {
+            this.aiError = 'حدث خطأ في الاتصال بالخادم أثناء التحليل الذكي.';
+        } finally {
+            this.aiBusy = false;
+        }
+    },
+
+    copyParentSummary() {
+        if (!this.aiParentSummary) return;
+        navigator.clipboard.writeText(this.aiParentSummary).then(() => {
+            this.aiCopied = true;
+            setTimeout(() => { this.aiCopied = false; }, 2000);
+        });
+    },
+
     init() {
         this.loadChildGoals();
-        this.$watch('selectedChildId', () => this.loadChildGoals());
+        this.$watch('selectedChildId', () => {
+            if (this._skipGoalReloadOnce) {
+                this._skipGoalReloadOnce = false;
+                return;
+            }
+            this.loadChildGoals();
+        });
     }
 }">
 
     <!-- الترويسة وأزرار التنقل -->
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div class="flex items-center gap-3">
-            <div class="w-11 h-11 rounded-2xl flex items-center justify-center text-white text-xl shadow-lg" style="background-color: #0d9488;">
-                <i class="fa-solid fa-notes-medical"></i>
-            </div>
-            <div>
-                <h2 class="text-2xl font-black text-slate-800">بوابة الأخصائي: تسجيل بيانات وتقرير الجلسة</h2>
-                <p class="text-xs text-slate-500 font-semibold mt-0.5">البحث عن الطفل، توثيق استجابته، تقييم الأهداف، كتابة التقرير، ورفع فيديو للأهل</p>
-            </div>
+    <div class="tk-head">
+        <div>
+            <h1>تسجيل بيانات وتقرير الجلسة</h1>
+            <p>البحث عن الطفل، توثيق استجابته، تقييم الأهداف، كتابة التقرير، ورفع فيديو للأهل</p>
         </div>
 
-        <a href="{{ route('doctor.portal') }}" class="px-4 py-2.5 bg-white border border-slate-200 rounded-2xl text-xs font-bold text-slate-700 hover:bg-slate-50 transition shadow-xs flex items-center gap-2">
-            <i class="fa-solid fa-clock-rotate-left text-slate-400"></i>
+        <a href="{{ route('doctor.portal') }}" class="tk-btn white">
+            <i class="fa-solid fa-clock-rotate-left text-xs"></i>
             <span>سجل جلسات الأطباء</span>
         </a>
     </div>
@@ -232,9 +413,95 @@
     </div>
     @endif
 
+    <!-- ==================== مساعد الأخصائي الصوتي بالذكاء الاصطناعي (Gemini AI) ==================== -->
+    <div class="rounded-3xl p-5 md:p-6 border-2 shadow-sm space-y-4"
+         style="background: linear-gradient(135deg, color-mix(in srgb, var(--tk-primary) 10%, var(--tk-card)), color-mix(in srgb, #12C2A0 8%, var(--tk-card))); border-color: var(--tk-primary-border);">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-white text-lg shadow-md shrink-0"
+                     style="background: linear-gradient(135deg, var(--tk-primary), #12C2A0);">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                </div>
+                <div>
+                    <h3 class="font-black text-sm md:text-base flex items-center gap-2">
+                        <span>تسجيل الجلسة بالصوت عبر الذكاء الاصطناعي</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold text-white" style="background: var(--tk-primary);">Gemini AI</span>
+                    </h3>
+                    <p class="text-xs opacity-75 mt-0.5">احكِ تفاصيل الجلسة بصوتك (الطفل، القاعة، الأهداف ونسب الإنجاز، والواجب) وسيملأ النظام الاستمارة كاملة تلقائياً</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button type="button" @click="toggleAiVoiceRecord()" :disabled="aiBusy"
+                        :class="aiRecording ? 'bg-rose-600 hover:bg-rose-700 animate-pulse' : ''"
+                        :style="aiRecording ? '' : 'background: var(--tk-primary);'"
+                        class="px-5 py-2.5 rounded-full text-white font-extrabold text-xs shadow-md transition flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid" :class="aiRecording ? 'fa-stop' : 'fa-microphone'"></i>
+                    <span x-text="aiRecording ? ('إيقاف وتحليل الآن (' + formatRecTime(aiRecSeconds) + ')') : 'سجّل الجلسة بصوتك'"></span>
+                </button>
+            </div>
+        </div>
+
+        <!-- أو ملاحظات نصية سريعة -->
+        <div class="flex flex-col sm:flex-row gap-2">
+            <input type="text" x-model="aiQuickNotes" @keydown.enter.prevent="sendAiSessionParse(null)"
+                   placeholder="أو اكتب سطراً سريعاً: مثال «جلسة مالك تخاطب غرفة 2 ممتاز ومتعاون نطق الكاف 75% الواجب كروت قدام المرايا»..."
+                   class="tk-field flex-1 text-xs">
+            <button type="button" @click="sendAiSessionParse(null)" :disabled="aiBusy || aiRecording"
+                    class="tk-btn soft sm shrink-0 px-5">
+                <i class="fa-solid" :class="aiBusy ? 'fa-spinner fa-spin' : 'fa-sparkles'"></i>
+                <span x-text="aiBusy ? 'جاري التحليل وملء الخانات...' : 'ملء تلقائي بالـ AI'"></span>
+            </button>
+        </div>
+
+        <!-- مؤشر حالة التحليل -->
+        <div x-show="aiBusy" x-cloak class="p-3 rounded-2xl bg-white/75 border border-[var(--tk-primary-border)] text-xs font-bold flex items-center gap-2.5">
+            <i class="fa-solid fa-spinner fa-spin text-base" style="color: var(--tk-primary);"></i>
+            <span>جاري الاستماع واستخراج اسم الطفل، الأهداف، التقرير الإكلينيكي، والواجب المنزلي عبر Gemini...</span>
+        </div>
+
+        <!-- تنبيه خطأ أو انتهاء التوكنز -->
+        <div x-show="aiError" x-cloak class="p-3.5 rounded-2xl text-xs font-bold flex items-start gap-2.5"
+             :class="aiQuotaExhausted ? 'bg-amber-50 border border-amber-300 text-amber-900' : 'bg-rose-50 border border-rose-200 text-rose-800'">
+            <i class="fa-solid text-base mt-0.5" :class="aiQuotaExhausted ? 'fa-battery-empty text-amber-600' : 'fa-triangle-exclamation text-rose-600'"></i>
+            <span x-text="aiError"></span>
+        </div>
+
+        <!-- نتيجة الملء التلقائي + رسالة الواتساب المقترحة -->
+        <div x-show="aiSuccessMsg" x-cloak class="space-y-2.5">
+            <div class="p-3 rounded-2xl bg-[#D5F7EA] text-[#075A41] text-xs font-bold flex flex-wrap items-center justify-between gap-2">
+                <span class="flex items-center gap-2">
+                    <i class="fa-solid fa-circle-check text-sm"></i>
+                    <span x-text="aiSuccessMsg"></span>
+                </span>
+                <span class="font-mono text-[10px] px-2.5 py-0.5 rounded-full bg-white/80" x-text="aiModelMeta"></span>
+            </div>
+
+            <div x-show="aiTranscript" class="p-3 rounded-2xl bg-white/70 border border-[var(--tk-primary-border)] text-[11px] font-semibold">
+                <span class="font-extrabold opacity-75">ما تم فهمه من الصوت:</span>
+                <span x-text="aiTranscript"></span>
+            </div>
+
+            <div x-show="aiParentSummary" class="p-3.5 rounded-2xl bg-emerald-50/80 border border-emerald-200 text-xs space-y-1.5">
+                <div class="flex items-center justify-between">
+                    <span class="font-extrabold text-emerald-900 flex items-center gap-1.5">
+                        <i class="fa-brands fa-whatsapp text-emerald-600 text-sm"></i>
+                        <span>رسالة ودودة مقترحة لولي الأمر:</span>
+                    </span>
+                    <button type="button" @click="copyParentSummary()" class="px-2.5 py-1 rounded-lg bg-white border border-emerald-200 text-emerald-800 font-bold text-[11px] hover:bg-emerald-100">
+                        <i class="fa-regular fa-copy"></i>
+                        <span x-text="aiCopied ? 'تم النسخ ✓' : 'نسخ الرسالة'"></span>
+                    </button>
+                </div>
+                <p class="text-emerald-950 font-medium leading-relaxed m-0" x-text="aiParentSummary"></p>
+            </div>
+        </div>
+    </div>
+
     <!-- نموذج إضافة الجلسة التفصيلي -->
-    <form action="{{ route('doctor.sessions.store') }}" method="POST" enctype="multipart/form-data" class="space-y-8" @submit="isSubmitting = true">
+    <form x-ref="sessionForm" action="{{ route('doctor.sessions.store') }}" method="POST" enctype="multipart/form-data" class="space-y-8" @submit="isSubmitting = true">
         @csrf
+        <input type="hidden" name="schedule_id" value="{{ $selectedSchedule->id ?? '' }}">
 
         <!-- Overlay Loading Animation -->
         <div x-show="isSubmitting" class="fixed inset-0 z-50 flex items-center justify-center bg-white/80 backdrop-blur-sm" x-transition>
@@ -343,19 +610,19 @@
 
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">تاريخ الجلسة <span class="text-rose-500">*</span></label>
-                    <input type="date" name="session_date" required value="{{ date('Y-m-d') }}" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:bg-white font-bold">
+                    <input type="date" name="session_date" required value="{{ isset($selectedSchedule) && $selectedSchedule->session_date ? $selectedSchedule->session_date->format('Y-m-d') : date('Y-m-d') }}" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:bg-white font-bold">
                 </div>
 
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">وقت الجلسة</label>
-                    <input type="text" name="session_time" value="04:00 م - 04:45 م" placeholder="مثال: 04:00 م - 04:45 م" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:bg-white font-bold font-mono">
+                    <input type="text" name="session_time" value="{{ isset($selectedSchedule) && $selectedSchedule->formatted_time_range ? $selectedSchedule->formatted_time_range : '04:00 م - 04:45 م' }}" placeholder="مثال: 04:00 م - 04:45 م" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:bg-white font-bold font-mono">
                 </div>
 
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">غرفة التأهيل / القاعة <span class="text-rose-500">*</span></label>
                     <select name="room_name" required class="w-full p-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:bg-white font-bold">
                         @foreach($rooms as $rm)
-                        <option value="{{ $rm }}">{{ $rm }}</option>
+                        <option value="{{ $rm }}" {{ (isset($selectedSchedule) && $selectedSchedule->room_name === $rm) ? 'selected' : '' }}>{{ $rm }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -364,7 +631,7 @@
                     <label class="block font-bold text-slate-700 mb-1.5">نوع الجلسة التأهيلية <span class="text-rose-500">*</span></label>
                     <select name="session_type" required class="w-full p-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:bg-white font-bold">
                         @foreach($sessionTypes as $st)
-                        <option value="{{ $st }}">{{ $st }}</option>
+                        <option value="{{ $st }}" {{ (isset($selectedSchedule) && $selectedSchedule->session_title === $st) ? 'selected' : '' }}>{{ $st }}</option>
                         @endforeach
                     </select>
                 </div>

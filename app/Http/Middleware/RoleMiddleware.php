@@ -16,32 +16,28 @@ class RoleMiddleware
             return redirect()->route('login');
         }
 
-        // Parent and Specialist portals
-        if ($user->role === 'parent' || $user->role === 'specialist') {
-            // They can't access the main dashboard. They have their own portals.
-            // But we'll handle this in web.php by grouping dashboard routes and portal routes.
-            // If they reach here, it's checked by the specific route middleware.
+        if (!empty($roles)) {
+            if (!in_array($user->role, $roles, true)) {
+                if ($request->expectsJson() || $request->is('api/*')) {
+                    return response()->json(['message' => 'غير مصرح لك بهذا الإجراء.'], 403);
+                }
+                abort(403, 'غير مصرح لك بالدخول لهذه الصفحة.');
+            }
+            return $next($request);
         }
 
-        if (empty($roles)) {
-            // Global checks if no specific roles passed
-            $routeName = $request->route() ? $request->route()->getName() : '';
+        // Fallback safety checks when middleware is applied without explicit roles
+        $routeName = $request->route() ? (string) $request->route()->getName() : '';
 
-            if ($user->role === 'viewer') {
-                if ($routeName !== 'reports.index' && $routeName !== 'logout' && $routeName !== 'login') {
-                    abort(403, 'غير مصرح لك بالدخول. حسابك مشاهد للتقارير فقط.');
-                }
+        if ($user->role === 'viewer') {
+            if (!in_array($routeName, ['dashboard', 'reports.index', 'logout', 'login'], true)) {
+                abort(403, 'غير مصرح لك بالدخول. حسابك مشاهد للتقارير فقط.');
             }
+        }
 
-            if ($user->role === 'user') {
-                if (str_starts_with($routeName, 'reports.') || str_starts_with($routeName, 'logs.') || str_starts_with($routeName, 'users.')) {
-                    abort(403, 'غير مصرح لك بالدخول لهذه الصفحة.');
-                }
-            }
-        } else {
-            // Check specific roles passed to middleware
-            if (!in_array($user->role, $roles)) {
-                abort(403, 'غير مصرح لك بالدخول.');
+        if ($user->role === 'user') {
+            if (str_starts_with($routeName, 'reports.') || str_starts_with($routeName, 'logs.') || str_starts_with($routeName, 'users.') || str_starts_with($routeName, 'settings.')) {
+                abort(403, 'غير مصرح لك بالدخول لهذه الصفحة.');
             }
         }
 

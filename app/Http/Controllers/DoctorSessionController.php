@@ -8,29 +8,49 @@ use App\Models\Specialist;
 use App\Models\VideoComment;
 use App\Models\ParentMessage;
 use App\Models\SpecialistRating;
+use App\Models\SessionSchedule;
+use App\Models\Invoice;
+use App\Models\Homework;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class DoctorSessionController extends Controller
 {
     /**
-     * Display the Specialist Portal with Sessions, Parent Comments, Messages, and Ratings.
+     * Resolve logged-in specialist safely by user_id first, then name.
+     */
+    private function currentSpecialist(): ?Specialist
+    {
+        $user = auth()->user();
+        if (!$user || $user->role !== 'specialist') {
+            return null;
+        }
+        return Specialist::where('user_id', $user->id)->first()
+            ?? Specialist::where('name', $user->name)->first();
+    }
+
+    /**
+     * Display the Specialist Portal with scoped Sessions, Comments, Messages, and Ratings.
      */
     public function index(Request $request)
     {
         $specialists = $this->getSpecialistsList();
+        $isSpecialist = auth()->check() && auth()->user()->role === 'specialist';
+        $currentSpec = $this->currentSpecialist();
 
         $specialistFilter = $request->specialist;
-        if (auth()->check() && auth()->user()->role === 'specialist') {
-            $specialistFilter = auth()->user()->name;
+        if ($isSpecialist) {
+            $specialistFilter = $currentSpec ? $currentSpec->name : auth()->user()->name;
         }
 
-        // 1. Ø³Ø¬Ù„ Ø§Ù„Ø¬Ù„Ø³Ø§Øª Ø§Ù„Ø³Ø§Ø¨Ù‚Ø© Ù…Ø¬Ù…Ø¹ Ø¨Ø§Ù„Ø·ÙÙ„
-        $childrenQuery = \App\Models\Child::whereHas('therapySessions', function ($q) use ($specialistFilter) {
+        // 1. سجل الجلسات السابقة مجمع بالطفل
+        $childrenQuery = Child::whereHas('therapySessions', function ($q) use ($specialistFilter) {
             if ($specialistFilter && $specialistFilter !== 'all') {
                 $q->where('specialist_name', $specialistFilter);
             }
-        })->with(['therapySessions' => function($q) use ($specialistFilter) {
-            $q->latest();
+        })->with(['therapySessions' => function ($q) use ($specialistFilter) {
+            $q->latest('session_date');
             if ($specialistFilter && $specialistFilter !== 'all') {
                 $q->where('specialist_name', $specialistFilter);
             }
@@ -46,26 +66,48 @@ class DoctorSessionController extends Controller
         }
         $groupedChildren = $childrenQuery->paginate(10);
 
-        // 2. ØªØ¹Ù„ÙŠÙ‚Ø§Øª Ø£ÙˆÙ„ÙŠØ§Ø¡ Ø§Ù„Ø£Ù…ÙˆØ± Ø¹Ù„Ù‰ Ø§Ù„ÙÙŠØ¯ÙŠÙˆÙ‡Ø§Øª
-        $videoComments = VideoComment::with(['session', 'child'])->latest()->get();
+        // 2. تعليقات أولياء الأمور على الفيديوهات (مفلترة بالأخصائي)
+        $commentsQuery = VideoComment::with(['session', 'child'])->latest();
+        if ($specialistFilter && $specialistFilter !== 'all') {
+            $commentsQuery->whereHas('session', function ($q) use ($specialistFilter) {
+                $q->where('specialist_name', $specialistFilter);
+            });
+        }
+        $videoComments = $commentsQuery->get();
 
-        // 3. Ø±Ø³Ø§Ø¦Ù„ ÙˆØ§Ø³ØªÙØ³Ø§Ø±Ø§Øª Ø£ÙˆÙ„ÙŠØ§Ø¡ Ø§Ù„Ø£Ù…ÙˆØ± Ø§Ù„Ù…ÙˆØ¬Ù‡Ø© Ù„Ù„Ø£Ø®ØµØ§Ø¦ÙŠ
-        $parentMessages = ParentMessage::with('child')
+        // 3. رسائل واستفسارات أولياء الأمور الموجهة للأخصائي (مفلترة بالأخصائي)
+        $messagesQuery = ParentMessage::with('child')
             ->where('recipient_type', 'specialist')
-            ->latest()
-            ->get()
-            ->groupBy('child_id');
+            ->latest();
 
-        // 4. تقييمات أولياء الأمور للأخصائيين
-        $ratings = SpecialistRating::with('child')->latest()->get();
+        if ($specialistFilter && $specialistFilter !== 'all') {
+            $specId = $currentSpec?->id ?? Specialist::where('name', $specialistFilter)->value('id');
+            $messagesQuery->where(function ($q) use ($specId, $specialistFilter) {
+                if ($specId) {
+                    $q->where('specialist_id', $specId);
+                }
+                $q->orWhereHas('child', function ($qc) use ($specialistFilter) {
+                    $qc->where('main_specialist', $specialistFilter);
+                });
+            });
+        }
+        $parentMessages = $messagesQuery->get()->groupBy('child_id');
+
+        // 4. تقييمات أولياء الأمور للأخصائيين (مفلترة بالأخصائي)
+        $ratingsQuery = SpecialistRating::with('child')->latest();
+        if ($specialistFilter && $specialistFilter !== 'all') {
+            $ratingsQuery->where('specialist_name', $specialistFilter);
+        }
+        $ratings = $ratingsQuery->get();
 
         // إحصائيات سريعة للأخصائي
-        $totalSessionsCount = TherapySession::count();
-        $pendingMessagesCount = ParentMessage::whereNull('doctor_reply')
-            ->where('recipient_type', 'specialist')
-            ->count();
-        $totalCommentsCount = VideoComment::where('sender_type', 'parent')->count();
-        $avgRating = $ratings->avg('rating') ? number_format($ratings->avg('rating'), 1) : '5.0';
+        $totalSessionsCount = ($specialistFilter && $specialistFilter !== 'all')
+            ? TherapySession::where('specialist_name', $specialistFilter)->count()
+            : TherapySession::count();
+
+        $pendingMessagesCount = $parentMessages->flatten()->whereNull('doctor_reply')->count();
+        $totalCommentsCount = $videoComments->where('sender_type', 'parent')->count();
+        $avgRating = $ratings->avg('rating') ? number_format((float) $ratings->avg('rating'), 1) : '5.0';
 
         return view('doctor.index', compact(
             'groupedChildren',
@@ -85,15 +127,18 @@ class DoctorSessionController extends Controller
      */
     public function create(Request $request)
     {
-        $selectedChildId = $request->query('child_id');
+        $selectedScheduleId = $request->query('schedule_id');
+        $selectedSchedule = $selectedScheduleId ? SessionSchedule::find($selectedScheduleId) : null;
+
+        $selectedChildId = $request->query('child_id') ?: $selectedSchedule?->child_id;
         $selectedChild = $selectedChildId ? Child::find($selectedChildId) : null;
-        
+
         $children = Child::where('status', 'active')->orderBy('name')->get();
         $specialists = $this->getSpecialistsList();
         $rooms = $this->getRoomsList();
         $sessionTypes = $this->getSessionTypesList();
 
-        return view('doctor.create', compact('children', 'selectedChild', 'specialists', 'rooms', 'sessionTypes'));
+        return view('doctor.create', compact('children', 'selectedChild', 'selectedSchedule', 'specialists', 'rooms', 'sessionTypes'));
     }
 
     /**
@@ -102,33 +147,36 @@ class DoctorSessionController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'child_id'          => 'required|exists:children,id',
-            'specialist_name'   => 'required|string|max:100',
-            'session_date'      => 'required|date',
-            'session_time'      => 'nullable|string|max:50',
-            'room_name'         => 'required|string|max:50',
-            'session_type'      => 'required|string|max:50',
-            'child_mood'        => 'required|string|max:50',
-            'clinical_notes'    => 'required|string|min:5',
-            'home_exercise'     => 'nullable|string',
-            'video'             => 'nullable|array',
-            'video.*'           => 'file|mimes:mp4,mov,avi,m4v,webm,jpeg,jpg,png|max:51200',
-            'video_title'       => 'nullable|string|max:150',
-            'goals'             => 'nullable|array',
-            'goals.*.text'      => 'nullable|string',
+            'schedule_id'        => 'nullable|integer|exists:session_schedules,id',
+            'child_id'           => 'required|exists:children,id',
+            'specialist_name'    => 'required|string|max:100',
+            'session_date'       => 'required|date',
+            'session_time'       => 'nullable|string|max:50',
+            'room_name'          => 'required|string|max:50',
+            'session_type'       => 'required|string|max:50',
+            'child_mood'         => 'required|string|max:50',
+            'clinical_notes'     => 'required|string|min:5',
+            'home_exercise'      => 'nullable|string',
+            'video'              => 'nullable|array',
+            'video.*'            => 'file|mimes:mp4,mov,avi,m4v,webm,jpeg,jpg,png|max:51200',
+            'video_title'        => 'nullable|string|max:150',
+            'goals'              => 'nullable|array',
+            'goals.*.text'       => 'nullable|string',
             'goals.*.percentage' => 'nullable|integer|min:0|max:100',
-            'homework_file'     => 'nullable|array',
-            'homework_file.*'   => 'file|mimes:mp4,mov,avi,webm,jpeg,jpg,png,m4a,mp3,wav|max:20480',
-            'whatsapp_notify'   => 'nullable|boolean',
+            'homework_file'      => 'nullable|array',
+            'homework_file.*'    => 'file|mimes:mp4,mov,avi,webm,jpeg,jpg,png,m4a,mp3,wav|max:20480',
+            'whatsapp_notify'    => 'nullable|boolean',
         ]);
+        $scheduleIdInput = $validated['schedule_id'] ?? null;
+        unset($validated['schedule_id']);
 
         $goalsEvaluated = [];
         if (!empty($validated['goals'])) {
             foreach ($validated['goals'] as $goal) {
                 if (!empty($goal['text'])) {
                     $goalsEvaluated[] = [
-                        'text' => $goal['text'],
-                        'percentage' => $goal['percentage'] ?? 0
+                        'text'       => $goal['text'],
+                        'percentage' => $goal['percentage'] ?? 0,
                     ];
                 }
             }
@@ -147,8 +195,8 @@ class DoctorSessionController extends Controller
                 $paths[] = $file->store('session_videos', 'public');
             }
             $validated['video_path'] = $paths;
-} 
             $validated['video_duration'] = '0:45 دقيقة';
+        }
 
         if ($request->hasFile('homework_file')) {
             $paths = [];
@@ -160,66 +208,142 @@ class DoctorSessionController extends Controller
 
         $validated['whatsapp_notified'] = $request->boolean('whatsapp_notify');
 
+        $currentSpec = $this->currentSpecialist();
         if (auth()->check() && auth()->user()->role === 'specialist') {
-            $validated['specialist_name'] = auth()->user()->name;
+            $validated['specialist_name'] = $currentSpec ? $currentSpec->name : auth()->user()->name;
         }
 
         $session = TherapySession::create($validated);
         $child = Child::findOrFail($validated['child_id']);
 
         if (!empty($validated['home_exercise'])) {
-            $specialist_id = auth()->check() && auth()->user()->role === 'specialist' ? auth()->id() : null;
-            \App\Models\Homework::create([
-                'child_id' => $validated['child_id'],
-                'specialist_id' => $specialist_id,
+            $specialistUserId = auth()->check() && auth()->user()->role === 'specialist' ? auth()->id() : null;
+            Homework::create([
+                'child_id'           => $validated['child_id'],
+                'specialist_id'      => $specialistUserId,
                 'therapy_session_id' => $session->id,
-                'title' => 'واجب منزلي: ' . ($validated['session_type'] ?? 'تخاطب'),
-                'description' => $validated['home_exercise'],
-                'status' => 'pending'
+                'title'              => 'واجب منزلي: ' . ($validated['session_type'] ?? 'تخاطب'),
+                'description'        => $validated['home_exercise'],
+                'status'             => 'pending',
             ]);
         }
 
-        // ØªØ­Ø¯ÙŠØ« Ø­Ø§Ù„Ø© Ø§Ù„Ø­Ø¶ÙˆØ± ÙÙŠ Ø§Ù„ÙƒØ§Ù„Ù†Ø¯Ø± ØªÙ„Ù‚Ø§Ø¦ÙŠØ§Ù‹ Ø¹Ù†Ø¯ ØªØ³Ø¬ÙŠÙ„ Ø§Ù„Ø¬Ù„Ø³Ø©
-        $schedule = \App\Models\SessionSchedule::where('child_id', $child->id)
-            ->whereDate('session_date', $validated['session_date'])
-            ->where('status', '!=', 'cancelled')
-            ->first();
-            
+        // تحديث الجلسة المطابقة في الكالندر (الأولوية للـ schedule_id القادم من جدول الأخصائي)
+        $specId = $currentSpec?->id ?? Specialist::where('name', $validated['specialist_name'])->value('id');
+
+        DB::transaction(function () use ($scheduleIdInput, $child, $validated, $specId) {
+            $schedule = null;
+            if ($scheduleIdInput) {
+                $schedule = SessionSchedule::lockForUpdate()
+                    ->where('id', $scheduleIdInput)
+                    ->where('child_id', $child->id)
+                    ->whereNotIn('status', ['cancelled', 'rescheduled'])
+                    ->first();
+            }
+
+            if (!$schedule) {
+                $schedule = SessionSchedule::lockForUpdate()
+                    ->where('child_id', $child->id)
+                    ->whereDate('session_date', $validated['session_date'])
+                    ->whereNotIn('status', ['cancelled', 'rescheduled'])
+                    ->where(function ($q) use ($specId, $validated) {
+                        if ($specId) {
+                            $q->where('specialist_id', $specId)
+                              ->orWhere('specialist_name', $validated['specialist_name']);
+                        } else {
+                            $q->where('specialist_name', $validated['specialist_name']);
+                        }
+                    })
+                    ->first()
+                    ?? SessionSchedule::lockForUpdate()
+                        ->where('child_id', $child->id)
+                        ->whereDate('session_date', $validated['session_date'])
+                        ->whereNotIn('status', ['cancelled', 'rescheduled'])
+                        ->first();
+            }
+
             if ($schedule) {
-            $schedule->update([
-                'attendance_status' => 'attended',
-                'status' => 'completed'
-            ]);
-        }
+                $updateData = [
+                    'attendance_status' => 'attended',
+                    'status'            => 'completed',
+                ];
 
-        // إشعار شاشة المركز
+                // خصم جلسة واحدة فعلياً من الفاتورة المربوطة أو الرصيد المسبق (مرة واحدة فقط عند الحضور الفعلي)
+                if (!$schedule->invoice_consumed) {
+                    $invoiceToConsume = null;
+                    if ($schedule->invoice_id) {
+                        $linked = Invoice::lockForUpdate()->find($schedule->invoice_id);
+                        if ($linked && $linked->payment_status !== 'refunded' && $linked->consumed_sessions < $linked->sessions_count) {
+                            $invoiceToConsume = $linked;
+                        }
+                    }
+
+                    if (!$invoiceToConsume) {
+                        $invoiceToConsume = Invoice::lockForUpdate()
+                            ->where('child_id', $child->id)
+                            ->where('payment_status', '!=', 'refunded')
+                            ->whereRaw('consumed_sessions < sessions_count')
+                            ->when($schedule->specialist_id, fn ($q) => $q->where('specialist_id', $schedule->specialist_id))
+                            ->latest('id')
+                            ->first();
+                    }
+
+                    if ($invoiceToConsume) {
+                        $invoiceToConsume->increment('consumed_sessions');
+                        $updateData['invoice_id'] = $invoiceToConsume->id;
+                        $updateData['invoice_consumed'] = true;
+                    }
+                }
+
+                $schedule->update($updateData);
+            }
+        });
+
+        // إشعار شاشة المركز بالهيكل الموحد الذي تفهمه شاشة النداء
         $currentTime = now()->format('H:i:s');
-        $nextSession = \App\Models\SessionSchedule::where('specialist_name', $validated['specialist_name'])
+        $nextSession = SessionSchedule::with('child')
+            ->where(function ($q) use ($specId, $validated) {
+                if ($specId) {
+                    $q->where('specialist_id', $specId)
+                      ->orWhere('specialist_name', $validated['specialist_name']);
+                } else {
+                    $q->where('specialist_name', $validated['specialist_name']);
+                }
+            })
             ->whereDate('session_date', today())
             ->where('start_time', '>', $currentTime)
-            ->where('status', '!=', 'cancelled')
+            ->where('status', 'scheduled')
             ->orderBy('start_time', 'asc')
             ->first();
 
         $nextChildName = $nextSession && $nextSession->child ? $nextSession->child->name : null;
 
-        \Illuminate\Support\Facades\Cache::put('center_screen_notification', [
-            'finished_child' => $child->name,
-            'next_child' => $nextChildName,
-            'specialist' => $validated['specialist_name'],
-            'timestamp' => time()
-        ], 120);
+        if ($nextChildName) {
+            Cache::put('center_screen_notification', [
+                'type'            => 'call',
+                'child_name'      => $nextChildName,
+                'specialist_name' => $validated['specialist_name'],
+                'finished_child'  => $child->name,
+                'timestamp'       => time(),
+            ], now()->addMinutes(5));
+        } else {
+            Cache::put('center_screen_notification', [
+                'type'            => 'session_finished',
+                'child_name'      => $child->name,
+                'specialist_name' => $validated['specialist_name'],
+                'timestamp'       => time(),
+            ], now()->addMinutes(3));
+        }
 
-        // Ø¥Ø°Ø§ ØªÙ… ØªÙØ¹ÙŠÙ„ Ø¥Ø±Ø³Ø§Ù„ Ù…Ù„Ø®Øµ Ø§Ù„Ø¬Ù„Ø³Ø© Ø¹Ø¨Ø± Ø§Ù„ÙˆØ§ØªØ³Ø§Ø¨ØŒ Ù†Ø¹ÙŠØ¯ Ø§Ù„ØªÙˆØ¬ÙŠÙ‡ Ù…Ø¹ Ø±Ø§Ø¨Ø· Ø§Ù„ÙˆØ§ØªØ³Ø§Ø¨
         if ($session->whatsapp_notified) {
             $waUrl = $session->whatsapp_session_summary_url;
             return redirect()->route('children.show', $child)
-                ->with('success', "ØªÙ… ØªØ³Ø¬ÙŠÙ„ Ø¨ÙŠØ§Ù†Ø§Øª Ø§Ù„Ø¬Ù„Ø³Ø© Ù„Ù„Ø·ÙÙ„ ({$child->name}) بنجاح! ✅")
+                ->with('success', "تم تسجيل بيانات الجلسة للطفل ({$child->name}) بنجاح! ✅")
                 ->with('whatsapp_url', $waUrl);
         }
 
         return redirect()->route('children.show', $child)
-            ->with('success', "ØªÙ… ØªØ³Ø¬ÙŠÙ„ Ø¨ÙŠØ§Ù†Ø§Øª Ø§Ù„Ø¬Ù„Ø³Ø© ÙˆØ§Ù„Ù…Ù„Ø§Ø­Ø¸Ø§Øª Ù„Ù„Ø·ÙÙ„ ({$child->name}) ÙˆØ­ÙØ¸Ù‡Ø§ ÙÙŠ Ø¨Ø±ÙˆÙØ§ÙŠÙ„Ù‡ Ø¨Ù†Ø¬Ø§Ø­! ");
+            ->with('success', "تم تسجيل بيانات الجلسة للطفل ({$child->name}) بنجاح! ✅");
     }
 
     /**
@@ -238,7 +362,7 @@ class DoctorSessionController extends Controller
         VideoComment::create($validated);
 
         return redirect()->route('doctor.portal')
-            ->with('success', 'ØªÙ… Ø¥Ø±Ø³Ø§Ù„ Ø±Ø¯Ùƒ Ø¹Ù„Ù‰ ØªØ¹Ù„ÙŠÙ‚ ÙˆÙ„ÙŠ Ø§Ù„Ø£Ù…Ø± Ø¨Ù†Ø¬Ø§Ø­ ÙˆØ³ÙŠØ¸Ù‡Ø± Ù„Ù‡ ÙÙŠ ØªØ·Ø¨ÙŠÙ‚Ù‡ ÙÙˆØ±Ø§Ù‹! ');
+            ->with('success', 'تم إرسال ردك على تعليق ولي الأمر بنجاح وسيظهر له في تطبيقه فوراً!');
     }
 
     /**
@@ -254,39 +378,53 @@ class DoctorSessionController extends Controller
 
         $message = ParentMessage::findOrFail($validated['message_id']);
         $message->update([
-            'doctor_reply' => $validated['doctor_reply'],
-            'replied_by'   => $validated['replied_by'],
-            'replied_at'   => now(),
+            'doctor_reply'    => $validated['doctor_reply'],
+            'replied_by'      => $validated['replied_by'],
+            'replied_at'      => now(),
+            'status'          => 'resolved',
+            'acknowledged_at' => now(),
         ]);
 
         return redirect()->route('doctor.portal')
-            ->with('success', 'ØªÙ… Ø¥Ø±Ø³Ø§Ù„ Ø§Ù„Ø±Ø¯ Ø¹Ù„Ù‰ Ø±Ø³Ø§Ù„Ø© ÙˆØ§Ø³ØªÙØ³Ø§Ø± ÙˆÙ„ÙŠ Ø§Ù„Ø£Ù…Ø± Ø¨Ù†Ø¬Ø§Ø­! ');
+            ->with('success', 'تم إرسال الرد على رسالة واستفسار ولي الأمر بنجاح!');
     }
 
     private function getSpecialistsList(): array
     {
-        $db = Specialist::where('status', 'active')->orderBy('name')->pluck('name')->toArray();
-        return $db;
+        return Specialist::where('status', 'active')->orderBy('name')->pluck('name')->toArray();
     }
 
     private function getRoomsList(): array
     {
-        return \App\Http\Controllers\SettingController::getDropdownList('rooms');
+        return SettingController::getDropdownList('rooms');
     }
 
     private function getSessionTypesList(): array
     {
-        return \App\Http\Controllers\SettingController::getDropdownList('session_types');
+        return SettingController::getDropdownList('session_types');
     }
 
     public function completeHomework(TherapySession $session)
     {
-        $session->update([
-            'is_homework_completed' => true
-        ]);
+        $user = auth()->user();
+        if ($user && $user->role === 'parent') {
+            $child = Child::find($session->child_id);
+            $owns = $child && (
+                ((int) $child->user_id === (int) $user->id)
+                || ($child->national_id && $child->national_id === $user->username)
+            );
+            if (!$owns) {
+                abort(403, 'غير مصرح لك بهذا الإجراء.');
+            }
+        }
 
-        // Ø¥Ø´Ø¹Ø§Ø± Ù„Ù„Ø¥Ø¯Ø§Ø±Ø© Ø£Ùˆ Ø§Ù„Ø£Ø®ØµØ§Ø¦ÙŠ ÙŠÙ…ÙƒÙ† Ø¥Ø¶Ø§ÙØªÙ‡ Ù‡Ù†Ø§ Ù…Ø³ØªÙ‚Ø¨Ù„Ø§Ù‹
-        
+        $session->update(['is_homework_completed' => true]);
+
+        // Sync linked Homework record if any
+        Homework::where('therapy_session_id', $session->id)
+            ->where('status', 'pending')
+            ->update(['status' => 'submitted']);
+
         return redirect()->back()->with('success', 'تم تسجيل إنجاز التدريب المنزلي بنجاح. شكراً لتعاونكم!');
     }
 }

@@ -9,90 +9,141 @@ use App\Models\ParentMessage;
 use App\Models\SpecialistRating;
 use App\Models\ConsultationBooking;
 use App\Models\SessionSchedule;
+use App\Models\Specialist;
+use App\Models\Waitlist;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Carbon\Carbon;
 
 class ParentPortalController extends Controller
 {
+    /**
+     * Get all children owned by the logged-in parent user.
+     */
+    private function getParentOwnedChildren($user)
+    {
+        $cleanPhone = preg_replace('/\D+/', '', (string) ($user->phone ?? ''));
+        return Child::where(function ($q) use ($user, $cleanPhone) {
+            $q->where('user_id', $user->id);
+            if ($user->username) {
+                $q->orWhere('national_id', $user->username);
+            }
+            if ($cleanPhone !== '') {
+                $q->orWhere('phone', $user->phone)->orWhere('phone', $cleanPhone);
+            }
+        })->orderBy('name')->get();
+    }
+
     /**
      * Display the Parent Portal for viewing child therapy sessions, IEP goals, videos, and calendar.
      */
     public function index(Request $request, $code = null)
     {
         $child = null;
-        $user = \Illuminate\Support\Facades\Auth::user();
+        $user = Auth::user();
+        $withRelations = ['homeworks', 'therapySessions.comments', 'parentMessages', 'specialistRatings', 'sessionSchedules'];
 
         if ($user && $user->role === 'parent') {
-            $child = Child::where('user_id', $user->id)->with(['homeworks', 'therapySessions.comments', 'parentMessages', 'specialistRatings', 'sessionSchedules'])->first();
-            if (!$child && $user->username) {
-                 $child = Child::where('national_id', $user->username)->with(['homeworks', 'therapySessions.comments', 'parentMessages', 'specialistRatings', 'sessionSchedules'])->first();
+            $ownedChildren = $this->getParentOwnedChildren($user);
+            $children = $ownedChildren; // Strict privacy: only this parent's own children!
+
+            $requestedCode = $code ?: $request->input('child_code');
+            if ($requestedCode) {
+                $match = $ownedChildren->firstWhere('code', $requestedCode);
+                if (!$match) {
+                    abort(403, 'غير مصرح لك بالوصول إلى ملف هذا الطفل.');
+                }
+                $child = Child::where('id', $match->id)->with($withRelations)->first();
+            } elseif ($request->filled('child_id')) {
+                $match = $ownedChildren->firstWhere('id', (int) $request->child_id);
+                if (!$match) {
+                    abort(403, 'غير مصرح لك بالوصول إلى ملف هذا الطفل.');
+                }
+                $child = Child::where('id', $match->id)->with($withRelations)->first();
+            } elseif ($ownedChildren->isNotEmpty()) {
+                $child = Child::where('id', $ownedChildren->first()->id)->with($withRelations)->first();
             }
-        } elseif ($code) {
-            $child = Child::where('code', $code)->with(['homeworks', 'therapySessions.comments', 'parentMessages', 'specialistRatings', 'sessionSchedules'])->first();
-        } elseif ($request->filled('child_code')) {
-            $child = Child::where('code', $request->child_code)->with(['homeworks', 'therapySessions.comments', 'parentMessages', 'specialistRatings', 'sessionSchedules'])->first();
-        } elseif ($request->filled('child_id')) {
-            $child = Child::where('id', $request->child_id)->with(['homeworks', 'therapySessions.comments', 'parentMessages', 'specialistRatings', 'sessionSchedules'])->first();
         } else {
-            $child = Child::with(['homeworks', 'therapySessions.comments', 'parentMessages', 'specialistRatings', 'sessionSchedules'])->first();
+            // Admin / Reception preview mode
+            $children = Child::select('id', 'name', 'code', 'photo_path', 'phone')->orderBy('name')->get();
+            if ($code) {
+                $child = Child::where('code', $code)->with($withRelations)->first();
+            } elseif ($request->filled('child_code')) {
+                $child = Child::where('code', $request->child_code)->with($withRelations)->first();
+            } elseif ($request->filled('child_id')) {
+                $child = Child::where('id', $request->child_id)->with($withRelations)->first();
+            } else {
+                $child = Child::with($withRelations)->first();
+            }
         }
 
-        $children = Child::select('id', 'name', 'code', 'photo_path', 'phone')->get();
-        $sessions = $child ? $child->therapySessions()->latest()->get() : collect();
+        $sessions = $child ? $child->therapySessions()->latest('session_date')->get() : collect();
         $messages = $child ? $child->parentMessages()->latest()->get() : collect();
         $ratings = $child ? $child->specialistRatings()->latest()->get() : collect();
-        $schedules = $child ? $child->sessionSchedules()->orderBy('day_of_week')->orderBy('start_time')->get() : collect();
+        $schedules = $child
+            ? $child->sessionSchedules()->orderBy('session_date')->orderBy('start_time')->get()
+            : collect();
+
         $iepGoals = [];
         if ($child) {
-            // Find the latest session that has non-empty goals
-            $latestSession = clone $child->therapySessions();
-            $latestSession = collect($latestSession->get())->filter(function($s) {
+            $latestSession = $child->therapySessions()->latest('session_date')->get()->first(function ($s) {
                 return !empty($s->goals_evaluated) && is_array($s->goals_evaluated) && count($s->goals_evaluated) > 0;
-            })->sortByDesc('session_date')->first();
-            
+            });
+
             if ($latestSession && is_array($latestSession->goals_evaluated)) {
                 foreach ($latestSession->goals_evaluated as $goal) {
                     if (is_array($goal)) {
                         $pct = (int) ($goal['percentage'] ?? 0);
                         $iepGoals[] = [
-                            'title' => $goal['text'] ?? 'هدف علاجي',
+                            'title'    => $goal['text'] ?? 'هدف علاجي',
                             'category' => 'مهارة مستهدفة',
-                            'status' => $pct >= 100 ? 'achieved' : 'in_progress',
+                            'status'   => $pct >= 100 ? 'achieved' : 'in_progress',
                             'progress' => $pct,
                         ];
                     } elseif (is_string($goal)) {
                         $iepGoals[] = [
-                            'title' => $goal,
+                            'title'    => $goal,
                             'category' => 'مهارة مستهدفة',
-                            'status' => 'in_progress',
+                            'status'   => 'in_progress',
                             'progress' => 0,
                         ];
                     }
                 }
             }
         }
-        $childMedia = $child ? \App\Models\ChildMedia::where('child_id', $child->id)->with(['uploader', 'comments.user'])->latest()->get() : collect();
 
-        $calendarEvents = $schedules->map(function($s) {
+        $childMedia = $child
+            ? \App\Models\ChildMedia::where('child_id', $child->id)->with(['uploader', 'comments.user'])->latest()->get()
+            : collect();
+
+        $calendarEvents = $schedules->map(function ($s) {
             return [
-                'id' => $s->id,
-                'child_id' => $s->child_id,
-                'specialist_name' => $s->specialist_name,
-                'session_title' => $s->session_title,
-                'session_date' => $s->session_date ? $s->session_date->format('Y-m-d') : '',
-                'start_time' => $s->start_time,
-                'end_time' => $s->end_time,
+                'id'                   => $s->id,
+                'child_id'             => $s->child_id,
+                'specialist_name'      => $s->specialist_name,
+                'session_title'        => $s->session_title,
+                'session_date'         => $s->session_date ? $s->session_date->format('Y-m-d') : '',
+                'start_time'           => $s->start_time,
+                'end_time'             => $s->end_time,
                 'formatted_time_range' => $s->formatted_time_range,
-                'room_name' => $s->room_name,
-                'status' => $s->status,
-                'attendance_status' => $s->attendance_status,
-                'notes' => $s->notes,
-                'day_name_arabic' => $s->day_name_arabic,
-                'attendance_status' => $s->attendance_status,
-                'notes' => $s->notes,
+                'room_name'            => $s->room_name,
+                'status'               => $s->status,
+                'attendance_status'    => $s->attendance_status,
+                'is_paid'              => (bool) $s->invoice_id,
+                'notes'                => $s->notes,
+                'day_name_arabic'      => $s->day_name_arabic,
             ];
         })->values();
 
-        return view('parent.portal', compact('child', 'children', 'sessions', 'messages', 'ratings', 'iepGoals', 'schedules', 'calendarEvents', 'childMedia'));
+        $prepaidSessionsCount = 0;
+        if ($child) {
+            $activeInvoices = \App\Models\Invoice::where('child_id', $child->id)
+                ->where('payment_status', '!=', 'refunded')
+                ->get();
+            $prepaidSessionsCount = max(0, (int) $activeInvoices->sum('sessions_count') - (int) $activeInvoices->sum('consumed_sessions'));
+        }
+
+        return view('parent.portal', compact('child', 'children', 'sessions', 'messages', 'ratings', 'iepGoals', 'schedules', 'calendarEvents', 'childMedia', 'prepaidSessionsCount'));
     }
 
     /**
@@ -106,13 +157,14 @@ class ParentPortalController extends Controller
 
         if ($phone) {
             $cleanPhone = preg_replace('/[^0-9]/', '', $phone);
-            $bookings = ConsultationBooking::where('phone', 'like', "%{$cleanPhone}%")
-                ->latest()
-                ->get();
+            if ($cleanPhone !== '') {
+                $bookings = ConsultationBooking::where('phone', 'like', "%{$cleanPhone}%")
+                    ->latest()
+                    ->get();
 
-            $linkedChildren = Child::where('phone', 'like', "%{$cleanPhone}%")->get();
-
-            session(['parent_phone' => $phone]);
+                $linkedChildren = Child::where('phone', 'like', "%{$cleanPhone}%")->get();
+                session(['parent_phone' => $phone]);
+            }
         }
 
         return view('parent.bookings_track', compact('bookings', 'phone', 'linkedChildren'));
@@ -129,6 +181,8 @@ class ParentPortalController extends Controller
             'parent_name'        => 'required|string|max:100',
             'comment'            => 'required|string|max:1000',
         ]);
+
+        $this->assertParentOwnsChild((int) $validated['child_id']);
 
         VideoComment::create([
             'therapy_session_id' => $validated['therapy_session_id'],
@@ -150,16 +204,27 @@ class ParentPortalController extends Controller
         }
 
         $validated = $request->validate([
-            'child_id'        => 'required|exists:children,id',
-            'recipient_type'  => 'required|in:specialist,center',
-            'parent_name'     => 'required|string|max:100',
-            'subject'         => 'nullable|string|max:150',
-            'message'         => 'required|string|max:2000',
+            'child_id'       => 'required|exists:children,id',
+            'recipient_type' => 'required|in:specialist,center',
+            'parent_name'    => 'required|string|max:100',
+            'subject'        => 'nullable|string|max:150',
+            'message'        => 'required|string|max:2000',
         ]);
 
-        ParentMessage::create($validated);
+        $this->assertParentOwnsChild((int) $validated['child_id']);
 
-        return redirect()->back()->with('success', 'تم إرسال رسالتك لإدارة المركز بنجاح.');
+        $child = Child::find($validated['child_id']);
+        $specialist = ($child && $child->main_specialist)
+            ? Specialist::where('name', $child->main_specialist)->first()
+            : null;
+
+        ParentMessage::create(array_merge($validated, [
+            'specialist_id' => $specialist?->id,
+            'sender_role'   => 'parent',
+            'status'        => 'new',
+        ]));
+
+        return redirect()->back()->with('success', 'تم إرسال رسالتك بنجاح.');
     }
 
     /**
@@ -175,73 +240,84 @@ class ParentPortalController extends Controller
             'feedback'        => 'nullable|string|max:2000',
         ]);
 
+        $this->assertParentOwnsChild((int) $validated['child_id']);
+
         SpecialistRating::create($validated);
 
         return redirect()->back()->with('success', 'شكراً لتقييمك وملاحظاتك القيمة، نسعى دائماً لتقديم أفضل رعاية لطفلك.');
     }
 
-    private function getSampleGoals(): array
-    {
-        return [
-            [
-                'title' => 'نطق صوت حرف (الراء - R) بشكل منفرد وفي بداية الكلمة',
-                'category' => 'نطق وتخاطب',
-                'progress' => 85,
-                'target' => 100,
-                'status' => 'in_progress',
-            ],
-            [
-                'title' => 'زيادة التواصل البصري أثناء الحديث لمدة لا تقل عن 10 ثوانٍ متصلة',
-                'category' => 'سلوك وتواصل',
-                'progress' => 70,
-                'target' => 100,
-                'status' => 'in_progress',
-            ],
-            [
-                'title' => 'تركيب جملة مفيدة من 3 كلمات للتعبير عن الاحتياجات الأساسية',
-                'category' => 'لغة وتعبير',
-                'progress' => 90,
-                'target' => 100,
-                'status' => 'achieved',
-            ],
-            [
-                'title' => 'الجلوس في الأنشطة الفردية لمدة 15 دقيقة دون مغادرة الكرسي',
-                'category' => 'تعديل سلوك',
-                'progress' => 60,
-                'target' => 100,
-                'status' => 'in_progress',
-            ],
-        ];
-    }
-
     public function apologizeSession(Request $request, SessionSchedule $sessionSchedule)
     {
-        // Cancel the session
+        $this->assertParentOwnsChild((int) $sessionSchedule->child_id);
+
+        if ($sessionSchedule->status === 'cancelled') {
+            return back()->with('error', 'تم الاعتذار عن هذه الجلسة بالفعل مسبقاً.');
+        }
+
+        if ($sessionSchedule->attendance_status === 'attended' || $sessionSchedule->status === 'completed') {
+            return back()->with('error', 'لا يمكن الاعتذار عن جلسة تم حضورها بالفعل.');
+        }
+
+        if ($sessionSchedule->session_date && Carbon::parse($sessionSchedule->session_date)->isPast() && !Carbon::parse($sessionSchedule->session_date)->isToday()) {
+            return back()->with('error', 'لا يمكن الاعتذار عن جلسة مضى تاريخها.');
+        }
+
+        // If session was already paid at reception (not yet consumed), release link so prepaid credit stays intact!
+        $hadUnconsumedPayment = $sessionSchedule->invoice_id && !$sessionSchedule->invoice_consumed;
+        $creditNote = $hadUnconsumedPayment ? ' (المبلغ المدفوع محفوظ كرصيد جلسة ليوم آخر)' : '';
+
+        // Mark cancelled with attendance_status kept 'pending' (prevents double counting as unexcused absent!)
         $sessionSchedule->update([
-            'status' => 'cancelled',
-            'attendance_status' => 'absent',
-            'notes' => 'تم الاعتذار عن الجلسة من قبل ولي الأمر. ' . ($sessionSchedule->notes ? ' | ' . $sessionSchedule->notes : '')
+            'status'            => 'cancelled',
+            'attendance_status' => 'pending',
+            'invoice_id'        => $hadUnconsumedPayment ? null : $sessionSchedule->invoice_id,
+            'invoice_consumed'  => $hadUnconsumedPayment ? false : $sessionSchedule->invoice_consumed,
+            'notes'             => 'تم الاعتذار عن الجلسة من قبل ولي الأمر.' . $creditNote . ($sessionSchedule->notes ? ' | ' . $sessionSchedule->notes : ''),
         ]);
 
-        // Find specialist ID if possible
-        $specialist = \App\Models\Specialist::where('name', $sessionSchedule->specialist_name)->first();
-        $child = \App\Models\Child::find($sessionSchedule->child_id);
+        // Remove from today's waitlist if auto-imported
+        if ($sessionSchedule->session_date && Carbon::parse($sessionSchedule->session_date)->isToday()) {
+            Waitlist::where('child_id', $sessionSchedule->child_id)
+                ->where('specialist_id', $sessionSchedule->specialist_id)
+                ->where('status', 'waiting')
+                ->update(['status' => 'cancelled']);
+        }
 
-        // Create an urgent parent message to notify the center and specialist
-        $dateFormatted = $sessionSchedule->session_date->format('Y-m-d');
+        $specialist = $sessionSchedule->specialist_id
+            ? Specialist::find($sessionSchedule->specialist_id)
+            : Specialist::where('name', $sessionSchedule->specialist_name)->first();
+        $child = Child::find($sessionSchedule->child_id);
+
+        $dateFormatted = $sessionSchedule->session_date ? $sessionSchedule->session_date->format('Y-m-d') : '';
         ParentMessage::create([
-            'child_id' => $sessionSchedule->child_id,
-            'parent_name' => $child ? $child->parent_name : 'ولي الأمر',
-            'specialist_id' => $specialist ? $specialist->id : null,
-            'recipient_type' => 'center',
-            'subject' => 'اعتذار عاجل - الطفل: ' . ($child ? $child->name : ''),
-            'message' => "يعتذر ولي أمر الطفل/ة (" . ($child ? $child->name : '') . ") عن حضور جلسة يوم {$dateFormatted} الساعة {$sessionSchedule->formatted_time_range} مع الأخصائي {$sessionSchedule->specialist_name}.",
-            'is_urgent' => true,
+            'child_id'            => $sessionSchedule->child_id,
+            'specialist_id'       => $specialist?->id,
+            'session_schedule_id' => $sessionSchedule->id,
+            'parent_name'         => $child ? $child->parent_name : 'ولي الأمر',
+            'recipient_type'      => 'center',
+            'sender_role'         => 'parent',
+            'status'              => 'new',
+            'subject'             => 'اعتذار عاجل - الطفل: ' . ($child ? $child->name : ''),
+            'message'             => 'يعتذر ولي أمر الطفل/ة (' . ($child ? $child->name : '') . ") عن حضور جلسة يوم {$dateFormatted} الساعة {$sessionSchedule->formatted_time_range} مع الأخصائي {$sessionSchedule->specialist_name}.",
+            'is_urgent'           => true,
         ]);
 
-        return back()->with('success', 'تم إرسال الاعتذار بنجاح، وتم إشعار المركز والأخصائي بذلك.');
+        $flashMsg = $hadUnconsumedPayment
+            ? 'تم إرسال الاعتذار بنجاح وإشعار المركز والأخصائي، وتم حفظ الجلسة المدفوعة في رصيدك لاستخدامها في موعد آخر.'
+            : 'تم إرسال الاعتذار بنجاح، وتم إشعار المركز والأخصائي بذلك.';
+
+        return back()->with('success', $flashMsg);
+    }
+
+    private function assertParentOwnsChild(int $childId): void
+    {
+        $user = Auth::user();
+        if ($user && $user->role === 'parent') {
+            $ownedIds = $this->getParentOwnedChildren($user)->pluck('id')->all();
+            if (!in_array($childId, $ownedIds, true)) {
+                abort(403, 'غير مصرح لك بتنفيذ هذا الإجراء على ملف طفل آخر.');
+            }
+        }
     }
 }
-
-
-

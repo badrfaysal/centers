@@ -2,129 +2,212 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Invoice;
+use App\Models\Child;
+use App\Models\Employee;
 use App\Models\Expense;
+use App\Models\Invoice;
+use App\Models\ParentMessage;
+use App\Models\SessionSchedule;
+use App\Models\Specialist;
 use App\Models\TherapySession;
-use Illuminate\Http\Request;
+use App\Models\Waitlist;
 use Carbon\Carbon;
-use App\Http\Controllers\SettingController;
+use Illuminate\Http\Request;
 
 class ReportController extends Controller
 {
     public function index(Request $request)
     {
         $settings = SettingController::getSettings();
-        
-        // Date Filtering
-        $startDate = $request->input('start_date', Carbon::now()->startOfMonth()->format('Y-m-d'));
-        $endDate = $request->input('end_date', Carbon::now()->endOfMonth()->format('Y-m-d'));
+        $today = Carbon::today();
+        $currentYear = $today->year;
 
-        // 1. Financials
-        $incomes = Invoice::whereBetween('invoice_date', [$startDate, $endDate])->sum('paid_amount');
-        $expenses = Expense::whereBetween('expense_date', [$startDate, $endDate])->sum('amount');
-        $netProfit = $incomes - $expenses;
-        $debts = Invoice::whereBetween('invoice_date', [$startDate, $endDate])->sum('remaining_amount');
+        // 1. Therapists (Specialists)
+        $therapists = Specialist::all()->map(function ($sp) {
+            $isPerSession = $sp->salary_type === 'per_session';
+            return [
+                'name'         => $sp->name,
+                'salary_type'  => $sp->salary_type ?? 'fixed',
+                'salary'       => $isPerSession ? 0.0 : (float) ($sp->monthly_salary ?? $sp->session_rate ?? 0),
+                'session_rate' => $isPerSession ? (float) ($sp->payout_rate ?? $sp->session_rate ?? 0) : 0.0,
+            ];
+        })->values()->all();
 
-        // 2. System Stats
-        $totalSessions = TherapySession::whereBetween('session_date', [$startDate, $endDate])->count();
-        $newChildrenCount = \App\Models\Child::whereBetween('created_at', [$startDate . ' 00:00:00', $endDate . ' 23:59:59'])->count();
-        $totalChildrenCount = \App\Models\Child::count();
-        $newBookingsCount = \App\Models\ConsultationBooking::whereBetween('created_at', [$startDate . ' 00:00:00', $endDate . ' 23:59:59'])->count();
-        $specialistsCount = \App\Models\Specialist::count();
-        $invoicesCount = Invoice::whereBetween('invoice_date', [$startDate, $endDate])->count();
-        
-        // 3. Daily Data for Chart (Income vs Expenses)
-        $dailyIncomes = Invoice::selectRaw('invoice_date as date, SUM(paid_amount) as total')
-            ->whereBetween('invoice_date', [$startDate, $endDate])
-            ->groupBy('invoice_date')
-            ->get()->keyBy('date');
-            
-        $dailyExpenses = Expense::selectRaw('expense_date as date, SUM(amount) as total')
-            ->whereBetween('expense_date', [$startDate, $endDate])
-            ->groupBy('expense_date')
-            ->get()->keyBy('date');
+        $employeesMonthlySalary = (float) Employee::where('status', 'active')->sum('salary');
 
-        // Generate date range array for the chart
-        $chartDates = [];
-        $chartIncomes = [];
-        $chartExpenses = [];
-        
-        $currentDate = Carbon::parse($startDate);
-        $endDateObj = Carbon::parse($endDate);
-        
-        while ($currentDate <= $endDateObj) {
-            $dateStr = $currentDate->format('Y-m-d');
-            $chartDates[] = $dateStr;
-            $chartIncomes[] = isset($dailyIncomes[$dateStr]) ? $dailyIncomes[$dateStr]->total : 0;
-            $chartExpenses[] = isset($dailyExpenses[$dateStr]) ? $dailyExpenses[$dateStr]->total : 0;
-            $currentDate->addDay();
-        }
-
-        // 4. Attendance & Apologies Stats
-        $totalApologies = \App\Models\SessionSchedule::whereBetween('session_date', [$startDate, $endDate])
-            ->where('status', 'cancelled')
-            ->count();
-
-        $mostApologizedChildData = \App\Models\SessionSchedule::whereBetween('session_date', [$startDate, $endDate])
-            ->where('status', 'cancelled')
-            ->selectRaw('child_id, count(*) as count')
+        // 2. Last attended date per child (from SessionSchedule & TherapySession)
+        $lastAttendedByChild = [];
+        SessionSchedule::where('attendance_status', 'attended')
+            ->whereDate('session_date', '<=', $today)
+            ->selectRaw('child_id, MAX(session_date) as last_date')
             ->groupBy('child_id')
-            ->orderByDesc('count')
-            ->first();
-        $mostApologizedChild = $mostApologizedChildData ? \App\Models\Child::find($mostApologizedChildData->child_id) : null;
-        $mostApologizedCount = $mostApologizedChildData ? $mostApologizedChildData->count : 0;
+            ->get()
+            ->each(function ($row) use (&$lastAttendedByChild) {
+                $lastAttendedByChild[$row->child_id] = Carbon::parse($row->last_date)->format('Y-m-d');
+            });
 
-        $mostAttendedChildData = \App\Models\TherapySession::whereBetween('session_date', [$startDate, $endDate])
-            ->selectRaw('child_id, count(*) as count')
+        TherapySession::selectRaw('child_id, MAX(session_date) as last_date')
             ->groupBy('child_id')
-            ->orderByDesc('count')
-            ->first();
-        $mostAttendedChild = $mostAttendedChildData ? \App\Models\Child::find($mostAttendedChildData->child_id) : null;
-        $mostAttendedCount = $mostAttendedChildData ? $mostAttendedChildData->count : 0;
+            ->get()
+            ->each(function ($row) use (&$lastAttendedByChild) {
+                $d = Carbon::parse($row->last_date)->format('Y-m-d');
+                if (!isset($lastAttendedByChild[$row->child_id]) || $d > $lastAttendedByChild[$row->child_id]) {
+                    $lastAttendedByChild[$row->child_id] = $d;
+                }
+            });
 
-        $childrenAbsence = [];
-        $allChildren = \App\Models\Child::all();
-        foreach ($allChildren as $child) {
-            $lastSession = \App\Models\SessionSchedule::where('child_id', $child->id)
-                ->where('attendance_status', 'attended')
-                ->where('session_date', '<=', Carbon::now()->endOfDay())
-                ->orderBy('session_date', 'desc')
-                ->first();
-                
-            if ($lastSession) {
-                $daysAbsent = (int) Carbon::parse($lastSession->session_date)->startOfDay()->diffInDays(Carbon::now()->startOfDay());
-                $childrenAbsence[] = [
-                    'child_name' => $child->name,
-                    'days_absent' => $daysAbsent,
-                    'last_session_date' => $lastSession->session_date->format('Y-m-d')
-                ];
-            } else {
-                $childrenAbsence[] = [
-                    'child_name' => $child->name,
-                    'days_absent' => -1, // Using -1 for sorting "Never attended"
-                    'last_session_date' => '-'
-                ];
+        // 3. Children
+        $children = Child::all()->map(function ($c) use ($lastAttendedByChild, $currentYear) {
+            $dxList = $c->diagnoses_list;
+            $dx = !empty($dxList) ? $dxList[0] : ($c->diagnosis_category ?: 'لم يتم التشخيص بعد');
+            $age = null;
+            if ($c->birth_date) {
+                $calcAge = Carbon::parse($c->birth_date)->age;
+                if ($calcAge >= 0 && $calcAge <= 30) {
+                    $age = (int) $calcAge;
+                }
             }
+
+            return [
+                'name'       => $c->name,
+                'dx'         => $dx,
+                'gender'     => $c->gender === 'female' ? 'أنثى' : 'ذكر',
+                'age'        => $age,
+                'joined'     => ($c->created_at && $c->created_at->year == $currentYear) ? ($c->created_at->month - 1) : null,
+                'joinedDate' => $c->created_at ? $c->created_at->format('Y-m-d') : null,
+                'th'         => $c->main_specialist ?: '',
+                'lastSeen'   => $lastAttendedByChild[$c->id] ?? null,
+            ];
+        })->values()->all();
+
+        // 4. Sessions (SessionSchedule + any extra TherapySession not in schedule)
+        $sessions = [];
+        $scheduledKeys = [];
+
+        $schedules = SessionSchedule::with('child')->get();
+        foreach ($schedules as $s) {
+            if (!$s->session_date) {
+                continue;
+            }
+            $dateStr = $s->session_date->format('Y-m-d');
+            $notesStr = $s->notes ?? '';
+
+            if ($s->status === 'cancelled') {
+                $status = (str_contains($notesStr, 'الأخصائي') || str_contains($notesStr, 'أخصائي'))
+                    ? 'اعتذار الأخصائي'
+                    : 'اعتذار الأهل';
+            } elseif ($s->attendance_status === 'attended' || $s->status === 'completed') {
+                $status = 'حضور';
+            } elseif ($s->attendance_status === 'absent') {
+                $status = 'غياب';
+            } else {
+                // Skip unrecorded future scheduled sessions from historical attendance stats
+                if ($dateStr > $today->format('Y-m-d')) {
+                    continue;
+                }
+                $status = 'غياب';
+            }
+
+            $hour = 10;
+            if ($s->start_time) {
+                try {
+                    $hour = (int) Carbon::parse($s->start_time)->format('G');
+                } catch (\Throwable $e) {
+                    $hour = 10;
+                }
+            }
+
+            $childName = $s->child ? $s->child->name : 'غير محدد';
+            $scheduledKeys[$s->child_id . '|' . $dateStr] = true;
+
+            $sessions[] = [
+                'date'   => $dateStr,
+                'child'  => $childName,
+                'th'     => $s->specialist_name ?: 'غير محدد',
+                'status' => $status,
+                'type'   => $s->session_title ?: 'تخاطب',
+                'room'   => $s->room_name ?: 'غير محدد',
+                'hour'   => $hour,
+            ];
         }
-        usort($childrenAbsence, function($a, $b) {
-            return $b['days_absent'] <=> $a['days_absent'];
-        });
 
-        // 5. Expenses by Category
-        $expensesByCategory = Expense::selectRaw('statement as category, SUM(amount) as total')
-            ->whereBetween('expense_date', [$startDate, $endDate])
-            ->groupBy('statement')
-            ->orderByDesc('total')
-            ->get();
+        // Include documented TherapySessions that weren't in SessionSchedule
+        $therapySessions = TherapySession::with('child')->get();
+        foreach ($therapySessions as $ts) {
+            if (!$ts->session_date) {
+                continue;
+            }
+            $dateStr = Carbon::parse($ts->session_date)->format('Y-m-d');
+            $key = $ts->child_id . '|' . $dateStr;
+            if (isset($scheduledKeys[$key])) {
+                continue;
+            }
+            $sessions[] = [
+                'date'   => $dateStr,
+                'child'  => $ts->child ? $ts->child->name : 'غير محدد',
+                'th'     => $ts->specialist_name ?: 'غير محدد',
+                'status' => 'حضور',
+                'type'   => $ts->session_type ?: 'تخاطب',
+                'room'   => 'غير محدد',
+                'hour'   => 12,
+            ];
+        }
 
-        return view('reports.index', compact(
-            'settings', 'startDate', 'endDate', 
-            'incomes', 'expenses', 'netProfit', 'debts',
-            'totalSessions', 'newChildrenCount', 'totalChildrenCount', 'newBookingsCount', 'specialistsCount', 'invoicesCount',
-            'chartDates', 'chartIncomes', 'chartExpenses',
-            'totalApologies', 'mostApologizedChild', 'mostApologizedCount',
-            'mostAttendedChild', 'mostAttendedCount', 'childrenAbsence',
-            'expensesByCategory'
-        ));
+        // 5. Invoices
+        $invoices = Invoice::with(['child', 'specialist'])->get()->map(function ($inv) {
+            $date = $inv->invoice_date
+                ? $inv->invoice_date->format('Y-m-d')
+                : ($inv->created_at ? $inv->created_at->format('Y-m-d') : date('Y-m-d'));
+
+            $total = (float) ($inv->net_amount > 0 ? $inv->net_amount : $inv->total_amount);
+
+            return [
+                'date'   => $date,
+                'child'  => $inv->child_name ?: ($inv->child?->name ?? 'غير محدد'),
+                'parent' => $inv->parent_name ?: ($inv->child?->parent_name ?? 'غير محدد'),
+                'th'     => $inv->specialist_name ?: ($inv->specialist?->name ?? 'غير محدد'),
+                'total'  => $total,
+                'paid'   => (float) ($inv->paid_amount ?? 0),
+            ];
+        })->values()->all();
+
+        // 6. Expenses
+        $expenses = Expense::all()->map(function ($e) {
+            $date = $e->expense_date
+                ? $e->expense_date->format('Y-m-d')
+                : ($e->created_at ? $e->created_at->format('Y-m-d') : date('Y-m-d'));
+
+            return [
+                'date'   => $date,
+                'cat'    => $e->statement ?: 'مصروفات أخرى',
+                'amount' => (float) ($e->amount ?? 0),
+            ];
+        })->values()->all();
+
+        // 7. Parent Messages (Notes) & Waitlist
+        $notes = [
+            'total'   => ParentMessage::count(),
+            'pending' => ParentMessage::whereNull('doctor_reply')->count(),
+            'urgent'  => ParentMessage::where('is_urgent', true)->count(),
+            'replied' => ParentMessage::whereNotNull('doctor_reply')->count(),
+        ];
+
+        $waiting = Waitlist::where('status', 'waiting')->count();
+
+        $reportData = [
+            'today'                  => $today->format('Y-m-d'),
+            'year'                   => $currentYear,
+            'currency'               => $settings['currency'] ?? 'ج.م',
+            'therapists'             => $therapists,
+            'employeesMonthlySalary' => $employeesMonthlySalary,
+            'children'               => $children,
+            'sessions'               => $sessions,
+            'invoices'               => $invoices,
+            'expenses'               => $expenses,
+            'notes'                  => $notes,
+            'waiting'                => $waiting,
+        ];
+
+        return view('reports.index', compact('settings', 'reportData'));
     }
 }

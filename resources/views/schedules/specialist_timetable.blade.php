@@ -6,30 +6,20 @@
 <div class="space-y-8" x-data="specialistCalendarApp()">
 
     <!-- ==================== 1. الترويسة ومبدل الأخصائيين ==================== -->
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+    <div class="tk-head">
         <div>
-            <div class="flex items-center gap-3">
-                <div class="w-11 h-11 rounded-2xl flex items-center justify-center text-white text-lg shadow-md" style="background-color: #0d9488;">
-                    <i class="fa-solid fa-calendar-days"></i>
-                </div>
-                <div>
-                    <h2 class="text-2xl font-black text-slate-800">كالندر وجدول مواعيد جلسات الأخصائي</h2>
-                    <p class="text-xs text-slate-500 font-semibold mt-0.5">تقويم شهري تفاعلي للمواعيد، تسجيل الحضور والغياب، وتوثيق الجلسات بالفيديو</p>
-                </div>
-            </div>
+            <h1>جدول مواعيد جلسات الأخصائي</h1>
+            <p>تقويم شهري تفاعلي للمواعيد، تسجيل الحضور والغياب، وتوثيق الجلسات بالفيديو</p>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2.5">
-            <!-- مبدل الأخصائي السريع -->
+        <div class="flex flex-wrap items-center gap-2">
             @if(auth()->user()->role === 'specialist')
-            <div class="flex items-center gap-2 bg-slate-50 p-2.5 rounded-2xl border border-slate-200">
-                <span class="text-xs font-bold text-slate-500">الأخصائي:</span>
-                <span class="text-xs font-bold text-teal-700">{{ $selectedSpecialistName }}</span>
-            </div>
+            <span class="tk-tag bg-white text-[#3C1F94] px-4 py-2 text-sm">
+                الأخصائي: {{ $selectedSpecialistName }}
+            </span>
             @elseif(count($specialists) > 1)
-            <form action="{{ route('doctor.timetable') }}" method="GET" class="flex items-center gap-2">
-                <span class="text-xs font-bold text-slate-500">الأخصائي:</span>
-                <select name="specialist" onchange="this.form.submit()" class="p-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold shadow-xs outline-none focus:border-teal-500">
+            <form action="{{ route('doctor.timetable') }}" method="GET">
+                <select name="specialist" onchange="this.form.submit()" class="tk-field rounded-full text-xs font-bold">
                     @foreach($specialists as $sp)
                     <option value="{{ $sp->name }}" {{ $selectedSpecialistName === $sp->name ? 'selected' : '' }}>
                         {{ $sp->name }} ({{ $sp->specialization }})
@@ -38,17 +28,14 @@
                 </select>
             </form>
             @else
-            <div class="flex items-center gap-2 bg-slate-50 p-2.5 rounded-2xl border border-slate-200">
-                <span class="text-xs font-bold text-slate-500">الأخصائي:</span>
-                <span class="text-xs font-bold text-teal-700">{{ $selectedSpecialistName }}</span>
-            </div>
+            <span class="tk-tag bg-white text-[#3C1F94] px-4 py-2 text-sm">
+                الأخصائي: {{ $selectedSpecialistName }}
+            </span>
             @endif
 
             @if(auth()->user()->role === 'admin' || auth()->user()->role === 'user')
-            <!-- زر إضافة موعد جديد -->
-            <button type="button" @click="openAddModal('{{ date('Y-m-d') }}')" class="px-5 py-2.5 rounded-2xl text-white font-extrabold text-xs shadow-md hover:opacity-95 active:scale-95 transition flex items-center gap-2" style="background-color: #0d9488;">
-                <i class="fa-solid fa-plus text-xs"></i>
-                <span>+ حجز موعد جلسة</span>
+            <button type="button" @click="openAddModal('{{ date('Y-m-d') }}')" class="tk-btn sun">
+                + حجز موعد جلسة
             </button>
             @endif
         </div>
@@ -58,22 +45,10 @@
     @if(session('success'))
     <script>
         document.addEventListener('DOMContentLoaded', function() {
-            let snd = document.getElementById('successSound') || document.getElementById('bookingSound');
-            if (snd) {
-                snd.currentTime = 0;
-                snd.play().catch(e => console.log('Audio play failed:', e));
+            if (window.TkSoundEngine) window.TkSoundEngine.play('success');
+            if (window.tkIslandToast) {
+                window.tkIslandToast('mint', 'تم بنجاح!', @json(session('success')));
             }
-            Swal.fire({
-                icon: 'success',
-                title: 'تم بنجاح!',
-                text: '{{ session("success") }}',
-                confirmButtonColor: '#10b981',
-                confirmButtonText: '<i class="fa-solid fa-check"></i> حسناً',
-                customClass: {
-                    popup: 'rounded-3xl',
-                    confirmButton: 'rounded-2xl px-6 py-2.5 font-bold shadow-md'
-                }
-            });
         });
     </script>
     @endif
@@ -215,14 +190,17 @@
                                 <div @click.stop="openSessionDetail(sess)" 
                                      :class="{
                                         'bg-orange-500 text-white border-orange-600 line-through opacity-90': sess.status === 'cancelled',
-                                        'bg-emerald-500 text-white border-emerald-600': sess.attendance_status === 'attended' && sess.status !== 'cancelled',
-                                        'bg-rose-500 text-white border-rose-600': sess.attendance_status === 'absent' && sess.status !== 'cancelled',
-                                        'bg-blue-500 text-white border-blue-600': sess.attendance_status === 'pending' && sess.status !== 'cancelled'
+                                        'bg-amber-500 text-white border-amber-600 opacity-90': sess.status === 'rescheduled',
+                                        'bg-emerald-500 text-white border-emerald-600': sess.attendance_status === 'attended' && sess.status !== 'cancelled' && sess.status !== 'rescheduled',
+                                        'bg-rose-500 text-white border-rose-600': sess.attendance_status === 'absent' && sess.status !== 'cancelled' && sess.status !== 'rescheduled',
+                                        'bg-teal-600 text-white border-teal-700': sess.attendance_status === 'pending' && sess.is_paid && sess.status === 'scheduled',
+                                        'bg-blue-500 text-white border-blue-600': sess.attendance_status === 'pending' && !sess.is_paid && sess.status === 'scheduled'
                                      }" 
                                      class="p-1.5 rounded-xl border text-[10px] font-bold truncate transition hover:scale-102 hover:shadow-xs flex items-center gap-1 shadow-2xs">
                                     <span class="w-1.5 h-1.5 rounded-full shrink-0 bg-white opacity-80"></span>
                                     <span class="font-mono text-[9px] shrink-0" x-text="sess.start_time.substring(0, 5)"></span>
-                                    <span class="truncate" x-text="sess.status === 'cancelled' ? 'اعتذار: ' + sess.child_name : sess.child_name"></span>
+                                    <span class="truncate" x-text="sess.status === 'cancelled' ? 'اعتذار: ' + sess.child_name : (sess.status === 'rescheduled' ? 'مؤجلة: ' + sess.child_name : sess.child_name)"></span>
+                                    <i x-show="sess.is_paid && sess.attendance_status === 'pending' && sess.status === 'scheduled'" class="fa-solid fa-credit-card text-[9px] mr-auto opacity-95" title="مدفوع في الاستقبال"></i>
                                 </div>
                             </template>
                         </div>
@@ -318,6 +296,19 @@
                             </p>
                         </div>
 
+                        <!-- حالة الدفع من الاستقبال -->
+                        <div x-show="selectedSession.status === 'scheduled' && selectedSession.is_paid" class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold flex items-center justify-between gap-2">
+                            <span class="flex items-center gap-2">
+                                <i class="fa-solid fa-circle-check text-emerald-600"></i>
+                                <span x-text="'تم تسجيل الدفع في الاستقبال (فاتورة #' + (selectedSession.invoice_number || selectedSession.invoice_id) + ')'"></span>
+                            </span>
+                            <span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px]">جاهز للجلسة</span>
+                        </div>
+                        <div x-show="selectedSession.status === 'scheduled' && !selectedSession.is_paid && selectedSession.attendance_status === 'pending'" class="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 font-bold flex items-center gap-2">
+                            <i class="fa-solid fa-clock text-amber-600"></i>
+                            <span>لم يتم تأكيد الدفع في الاستقبال بعد — يمكنك بدء الجلسة وسيتولى الاستقبال التحصيل.</span>
+                        </div>
+
                         <div x-show="selectedSession.notes" class="p-3 bg-amber-50 rounded-2xl border border-amber-200 text-slate-700 text-xs italic">
                             <span class="font-bold text-slate-800">ملاحظات:</span> <span x-text="selectedSession.notes"></span>
                         </div>
@@ -325,11 +316,26 @@
 
                     <!-- أزرار الإجراءات السريعة -->
                     <div class="space-y-3 pt-2">
+                        <!-- إذا كانت الجلسة مؤجلة برصيد محفوظ -->
+                        <div class="flex items-center gap-2" x-show="selectedSession.status === 'rescheduled'">
+                            <div class="flex-1 py-3 px-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 font-bold text-xs flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-calendar-arrow-up"></i>
+                                <span>تم تأجيل هذا الموعد وحفظ الرصيد المدفوع ليوم آخر</span>
+                            </div>
+                        </div>
+
+                        <!-- إذا كانت الجلسة ملغاة -->
+                        <div class="flex items-center gap-2" x-show="selectedSession.status === 'cancelled'">
+                            <div class="flex-1 py-3 px-3 rounded-2xl bg-orange-50 border border-orange-200 text-orange-800 font-bold text-xs flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-ban"></i>
+                                <span>تم إلغاء هذه الجلسة (اعتذار / استرداد)</span>
+                            </div>
+                        </div>
                         
-                        <div class="space-y-3 pt-2" x-show="selectedSession.attendance_status === 'pending'">
+                        <div class="space-y-3 pt-2" x-show="selectedSession.status === 'scheduled' && selectedSession.attendance_status === 'pending'">
                             <div class="flex items-center gap-2" x-show="isSessionToday(selectedSession)">
-                                <!-- تسجيل حضور وبدء الجلسة -->
-                                <a :href="'/doctor-portal/log?child_id=' + selectedSession.child_id" class="flex-1 py-3 px-3 rounded-2xl bg-emerald-600 text-white font-bold text-xs shadow-md hover:bg-emerald-700 transition flex items-center justify-center gap-1.5">
+                                <!-- تسجيل حضور وبدء الجلسة (حصري للأخصائي) -->
+                                <a :href="'/doctor-portal/log?child_id=' + selectedSession.child_id + '&schedule_id=' + selectedSession.id" class="flex-1 py-3 px-3 rounded-2xl bg-emerald-600 text-white font-bold text-xs shadow-md hover:bg-emerald-700 transition flex items-center justify-center gap-1.5">
                                     <i class="fa-solid fa-notes-medical"></i>
                                     <span>تسجيل حضور وبدء الجلسة</span>
                                 </a>
@@ -367,13 +373,19 @@
                         </div>
 
                         <!-- If attended -->
-                        <div class="flex items-center gap-2" x-show="selectedSession.attendance_status === 'attended'">
-                            <div class="flex-1 py-3 px-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-xs flex items-center justify-center gap-2">
-                                <i class="fa-solid fa-check-circle"></i>
-                                <span>تم الحضور والجلسة مسجلة</span>
+                        <div class="space-y-2" x-show="selectedSession.attendance_status === 'attended' && selectedSession.status !== 'cancelled' && selectedSession.status !== 'rescheduled'">
+                            <div class="flex items-center gap-2">
+                                <div class="flex-1 py-3 px-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-xs flex items-center justify-center gap-2">
+                                    <i class="fa-solid fa-check-circle"></i>
+                                    <span x-text="selectedSession.has_report ? 'تم الحضور وتوثيق تقرير الجلسة' : 'تم تسجيل الحضور — بانتظار كتابة تقرير الجلسة'"></span>
+                                </div>
+                                <a :href="selectedSession.whatsapp_reminder_url" target="_blank" class="p-3 rounded-2xl bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white border border-emerald-200 transition" title="إرسال تذكير واتساب" x-show="!isSessionPast(selectedSession)">
+                                    <i class="fa-brands fa-whatsapp text-lg"></i>
+                                </a>
                             </div>
-                            <a :href="selectedSession.whatsapp_reminder_url" target="_blank" class="p-3 rounded-2xl bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white border border-emerald-200 transition" title="إرسال تذكير واتساب" x-show="!isSessionPast(selectedSession)">
-                                <i class="fa-brands fa-whatsapp text-lg"></i>
+                            <a x-show="!selectedSession.has_report" :href="'/doctor-portal/log?child_id=' + selectedSession.child_id + '&schedule_id=' + selectedSession.id" class="w-full py-2.5 px-4 rounded-2xl bg-teal-600 text-white font-bold text-xs shadow-sm hover:bg-teal-700 transition flex items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-file-pen"></i>
+                                <span>كتابة وتوثيق تقرير الجلسة الآن</span>
                             </a>
                         </div>
 

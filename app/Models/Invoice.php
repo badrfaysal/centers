@@ -2,13 +2,14 @@
 
 namespace App\Models;
 
+use App\Traits\LogsActivity;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Invoice extends Model
 {
-    use HasFactory;
+    use HasFactory, LogsActivity;
 
     protected $fillable = [
         'invoice_number',
@@ -26,6 +27,10 @@ class Invoice extends Model
         'net_amount',
         'paid_amount',
         'remaining_amount',
+        'refunded_amount',
+        'refund_reason',
+        'refunded_at',
+        'refunded_by',
         'payment_method',
         'payment_status',
         'notes',
@@ -40,8 +45,11 @@ class Invoice extends Model
         'net_amount'          => 'float',
         'paid_amount'         => 'float',
         'remaining_amount'    => 'float',
+        'refunded_amount'     => 'float',
         'sessions_count'      => 'integer',
+        'consumed_sessions'   => 'integer',
         'invoice_date'        => 'date',
+        'refunded_at'         => 'datetime',
     ];
 
     /**
@@ -109,11 +117,17 @@ class Invoice extends Model
     public function getPaymentStatusLabelAttribute(): string
     {
         return match ($this->payment_status) {
-            'paid'    => 'مدفوع بالكامل',
-            'partial' => 'مدفوع جزئياً',
-            'unpaid'  => 'غير مدفوع',
-            default   => $this->payment_status,
+            'paid'     => 'مدفوع بالكامل',
+            'partial'  => 'مدفوع جزئياً',
+            'unpaid'   => 'غير مدفوع',
+            'refunded' => 'مسترد (ملغي)',
+            default    => $this->payment_status,
         };
+    }
+
+    public function getRemainingSessionsAttribute(): int
+    {
+        return max(0, (int) $this->sessions_count - (int) $this->consumed_sessions);
     }
 
     /**

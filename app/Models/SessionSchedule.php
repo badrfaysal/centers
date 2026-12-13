@@ -16,6 +16,7 @@ class SessionSchedule extends Model
         'child_id',
         'specialist_id',
         'invoice_id',
+        'invoice_consumed',
         'specialist_name',
         'session_title',
         'session_date',
@@ -30,8 +31,9 @@ class SessionSchedule extends Model
     ];
 
     protected $casts = [
-        'session_date' => 'date',
-        'is_recurring' => 'boolean',
+        'session_date'     => 'date',
+        'is_recurring'     => 'boolean',
+        'invoice_consumed' => 'boolean',
     ];
 
     public function child(): BelongsTo

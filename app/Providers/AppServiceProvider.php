@@ -26,11 +26,22 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Event::listen(Login::class, function ($event) {
+            if (app()->runningInConsole() || !$event->user) {
+                return;
+            }
+            // Prevent duplicate login spam within 10 minutes for the same user
+            $recentLogin = AuditLog::where('user_id', $event->user->id)
+                ->where('action', 'login')
+                ->where('created_at', '>=', now()->subMinutes(10))
+                ->exists();
+            if ($recentLogin) {
+                return;
+            }
             AuditLog::create([
-                'user_id' => $event->user->id,
-                'action' => 'login',
+                'user_id'    => $event->user->id,
+                'action'     => 'login',
                 'model_type' => null,
-                'model_id' => null,
+                'model_id'   => null,
                 'old_values' => null,
                 'new_values' => null,
                 'ip_address' => request()->ip(),
@@ -39,18 +50,19 @@ class AppServiceProvider extends ServiceProvider
         });
 
         Event::listen(Logout::class, function ($event) {
-            if ($event->user) {
-                AuditLog::create([
-                    'user_id' => $event->user->id,
-                    'action' => 'logout',
-                    'model_type' => null,
-                    'model_id' => null,
-                    'old_values' => null,
-                    'new_values' => null,
-                    'ip_address' => request()->ip(),
-                    'user_agent' => request()->userAgent(),
-                ]);
+            if (app()->runningInConsole() || !$event->user) {
+                return;
             }
+            AuditLog::create([
+                'user_id'    => $event->user->id,
+                'action'     => 'logout',
+                'model_type' => null,
+                'model_id'   => null,
+                'old_values' => null,
+                'new_values' => null,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
         });
 
         View::composer('*', function ($view) {

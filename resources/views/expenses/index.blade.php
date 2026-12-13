@@ -3,43 +3,33 @@
 @section('title', 'المصروفات')
 
 @section('content')
-<div x-data="{ showAddModal: false }" class="space-y-6">
+<div x-data="{ showAddModal: false }" class="space-y-5">
 
     <!-- Header -->
-    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white p-6 rounded-3xl shadow-sm border border-slate-200">
-        <div class="flex items-center gap-4">
-            <div class="w-14 h-14 bg-rose-50 rounded-2xl flex items-center justify-center text-rose-500 shadow-inner">
-                <i class="fa-solid fa-money-bill-transfer text-2xl"></i>
-            </div>
-            <div>
-                <h1 class="text-2xl font-bold text-slate-800">إدارة المصروفات</h1>
-                <p class="text-slate-500 text-sm mt-1">تسجيل ومتابعة مصروفات المركز</p>
-            </div>
+    <div class="tk-head">
+        <div>
+            <h1>المصروفات</h1>
+            <p>تسجيل ومتابعة مصروفات المركز</p>
         </div>
-        <div class="flex items-center gap-3">
-            <button @click="showAddModal = true" class="bg-brand-primary text-white px-6 py-3 rounded-2xl font-bold hover:bg-brand-primary/90 transition-colors shadow-lg shadow-brand-primary/30 flex items-center gap-2">
-                <i class="fa-solid fa-plus"></i>
-                إضافة مصروف جديد
-            </button>
-        </div>
+        <button type="button" @click="showAddModal = true" class="tk-btn sun">
+            + إضافة مصروف
+        </button>
     </div>
 
-    <!-- Success Message -->
     @if(session('success'))
-        <div class="bg-emerald-50 border-r-4 border-emerald-500 p-4 rounded-2xl flex items-center gap-3">
-            <i class="fa-solid fa-circle-check text-emerald-500 text-xl"></i>
-            <p class="text-emerald-700 font-medium">{{ session('success') }}</p>
+        <div class="bg-[#D5F7EA] text-[#075A41] px-5 py-3.5 rounded-2xl font-bold text-sm flex items-center gap-3">
+            <i class="fa-solid fa-circle-check text-lg"></i>
+            <p class="m-0">{{ session('success') }}</p>
         </div>
     @endif
 
-    <!-- Error Messages -->
     @if($errors->any())
-        <div class="bg-rose-50 border-r-4 border-rose-500 p-4 rounded-2xl">
-            <div class="flex items-center gap-3 mb-2">
-                <i class="fa-solid fa-triangle-exclamation text-rose-500 text-xl"></i>
-                <p class="text-rose-700 font-bold">يرجى تصحيح الأخطاء التالية:</p>
+        <div class="bg-[#FFE0DC] text-[#8F1F14] px-5 py-3.5 rounded-2xl text-sm">
+            <div class="flex items-center gap-2 mb-1 font-bold">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+                <span>يرجى تصحيح الأخطاء التالية:</span>
             </div>
-            <ul class="list-disc list-inside text-rose-600 text-sm space-y-1 pr-4">
+            <ul class="list-disc list-inside space-y-0.5 pr-4">
                 @foreach($errors->all() as $error)
                     <li>{{ $error }}</li>
                 @endforeach
@@ -48,45 +38,15 @@
     @endif
 
     <!-- Stats -->
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <!-- مصروفات الشهر -->
-        <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 flex items-center gap-5 relative overflow-hidden">
-            <div class="absolute -left-6 -bottom-6 w-24 h-24 bg-rose-50 rounded-full opacity-50"></div>
-            <div class="w-16 h-16 bg-gradient-to-br from-rose-400 to-rose-600 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-rose-200 relative z-10">
-                <i class="fa-solid fa-calendar-day text-2xl"></i>
-            </div>
-            <div class="relative z-10">
-                <p class="text-sm font-medium text-slate-500 mb-1">مصروفات الشهر الحالي</p>
-                <h3 class="text-3xl font-bold text-slate-800">
-                    {{ number_format($thisMonthExpenses, 2) }} <span class="text-lg text-slate-500">{{ $settings['currency'] }}</span>
-                </h3>
-            </div>
-        </div>
-
-        <!-- إجمالي المصروفات -->
-        <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 flex items-center gap-5 relative overflow-hidden">
-            <div class="absolute -left-6 -bottom-6 w-24 h-24 bg-slate-50 rounded-full opacity-50"></div>
-            <div class="w-16 h-16 bg-gradient-to-br from-slate-600 to-slate-800 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-slate-200 relative z-10">
-                <i class="fa-solid fa-vault text-2xl"></i>
-            </div>
-            <div class="relative z-10">
-                <p class="text-sm font-medium text-slate-500 mb-1">إجمالي المصروفات</p>
-                <h3 class="text-3xl font-bold text-slate-800">
-                    {{ number_format($totalExpenses, 2) }} <span class="text-lg text-slate-500">{{ $settings['currency'] }}</span>
-                </h3>
-            </div>
-        </div>
+    <div class="tk-stats">
+        <div class="tk-stat">مصروفات الشهر الحالي<b>{{ number_format($thisMonthExpenses, 2) }} <span class="text-lg">{{ $settings['currency'] }}</span></b></div>
+        <div class="tk-stat">إجمالي المصروفات<b>{{ number_format($totalExpenses, 2) }} <span class="text-lg">{{ $settings['currency'] }}</span></b></div>
     </div>
 
     <!-- Chart Row -->
     @if($expensesChartData->count() > 0)
-    <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-200">
-        <div class="flex items-center gap-3 mb-4">
-            <div class="w-8 h-8 bg-blue-50 rounded-lg flex items-center justify-center text-blue-500 text-sm">
-                <i class="fa-solid fa-chart-pie"></i>
-            </div>
-            <h2 class="text-lg font-bold text-slate-800">توزيع المصروفات (أعلى الفئات)</h2>
-        </div>
+    <div class="tk-card">
+        <h2 class="text-[18px] font-extrabold text-[#221A45] m-0">توزيع المصروفات (أعلى الفئات)</h2>
         <div class="relative h-48 w-full max-w-4xl mx-auto">
             <canvas id="expensesChart"></canvas>
         </div>
@@ -94,160 +54,110 @@
     @endif
 
     <!-- Filter & Table -->
-    <div class="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
-        
-        <!-- Filter Bar -->
-        <div class="p-4 border-b border-slate-100 bg-slate-50/50">
-            <form action="{{ route('expenses.index') }}" method="GET" class="flex items-center gap-4">
-                <div class="relative flex-1">
-                    <div class="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none">
-                        <i class="fa-solid fa-search text-slate-400"></i>
-                    </div>
-                    <input type="text" name="search" value="{{ request('search') }}" placeholder="ابحث في بيان المصروف..." class="w-full pr-12 pl-4 py-3 bg-white border border-slate-200 rounded-2xl focus:ring-2 focus:ring-brand-primary/20 text-slate-700 placeholder-slate-400 transition-all shadow-sm">
-                </div>
-                <button type="submit" class="bg-slate-800 text-white px-6 py-3 rounded-2xl font-medium hover:bg-slate-700 transition-colors shadow-lg shadow-slate-200 flex items-center gap-2">
-                    <i class="fa-solid fa-filter"></i>
-                    تصفية
-                </button>
-                @if(request('search'))
-                    <a href="{{ route('expenses.index') }}" class="bg-slate-200 text-slate-600 px-4 py-3 rounded-2xl font-medium hover:bg-slate-300 transition-colors">
-                        <i class="fa-solid fa-xmark"></i>
-                    </a>
-                @endif
-            </form>
-        </div>
+    <div class="tk-card">
+        <form action="{{ route('expenses.index') }}" method="GET" class="flex flex-wrap items-center gap-3">
+            <div class="relative flex-1 min-w-[220px]">
+                <i class="fa-solid fa-search absolute right-4 top-1/2 -translate-y-1/2 text-[#55507A]"></i>
+                <input type="text" name="search" value="{{ request('search') }}" placeholder="ابحث في بيان المصروف..." class="tk-field w-full pr-10 rounded-full">
+            </div>
+            <button type="submit" class="tk-btn">تصفية</button>
+            @if(request('search'))
+                <a href="{{ route('expenses.index') }}" class="tk-btn soft">إلغاء</a>
+            @endif
+        </form>
 
-        <!-- Table -->
         <div class="overflow-x-auto">
-            <table class="w-full text-right text-sm">
+            <table class="tk-table min-w-[680px]">
                 <thead>
-                    <tr class="bg-slate-50 border-b border-slate-100">
-                        <th class="px-6 py-4 font-semibold text-slate-700 whitespace-nowrap">#</th>
-                        <th class="px-6 py-4 font-semibold text-slate-700 whitespace-nowrap">التاريخ</th>
-                        <th class="px-6 py-4 font-semibold text-slate-700 whitespace-nowrap">بيان المصروف</th>
-                        <th class="px-6 py-4 font-semibold text-slate-700 whitespace-nowrap">المبلغ</th>
-                        <th class="px-6 py-4 font-semibold text-slate-700">ملاحظات</th>
-                        <th class="px-6 py-4 font-semibold text-slate-700 whitespace-nowrap text-center">إجراءات</th>
+                    <tr>
+                        <th>#</th>
+                        <th>التاريخ</th>
+                        <th>البيان</th>
+                        <th>المبلغ</th>
+                        <th>ملاحظات</th>
+                        <th class="text-center">إجراءات</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100">
+                <tbody>
                     @forelse($expenses as $index => $expense)
-                    <tr class="hover:bg-slate-50/50 transition-colors">
-                        <td class="px-6 py-4 text-slate-400 font-bold">{{ $index + 1 }}</td>
-                        <td class="px-6 py-4 text-slate-600 font-medium whitespace-nowrap">{{ $expense->expense_date->format('Y-m-d') }}</td>
-                        <td class="px-6 py-4 font-bold text-slate-800">{{ $expense->statement }}</td>
-                        <td class="px-6 py-4">
-                            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-700 border border-rose-200 whitespace-nowrap">
+                    <tr>
+                        <td class="text-[#55507A] font-bold">{{ $index + 1 }}</td>
+                        <td class="font-mono text-[#55507A] whitespace-nowrap">{{ $expense->expense_date->format('Y-m-d') }}</td>
+                        <td class="font-extrabold text-[#221A45]">{{ $expense->statement }}</td>
+                        <td>
+                            <span class="tk-tag bad whitespace-nowrap">
                                 {{ number_format($expense->amount, 2) }} {{ $settings['currency'] }}
                             </span>
                         </td>
-                        <td class="px-6 py-4 text-slate-500 text-xs">{{ $expense->notes ?? '---' }}</td>
-                        <td class="px-6 py-4 text-center">
+                        <td class="text-[#55507A] text-xs">{{ $expense->notes ?? '---' }}</td>
+                        <td class="text-center">
                             <form action="{{ route('expenses.destroy', $expense->id) }}" method="POST" class="inline-block" onsubmit="return confirm('هل أنت متأكد من حذف هذا المصروف؟');">
                                 @csrf
                                 @method('DELETE')
-                                <button type="submit" class="w-8 h-8 rounded-xl bg-slate-100 text-slate-500 hover:bg-rose-100 hover:text-rose-600 flex items-center justify-center transition-colors tooltip" title="حذف المصروف">
-                                    <i class="fa-solid fa-trash-can"></i>
+                                <button type="submit" class="tk-btn red sm px-3" title="حذف المصروف">
+                                    <i class="fa-solid fa-trash-can text-xs"></i>
                                 </button>
                             </form>
                         </td>
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="6" class="px-6 py-12 text-center">
-                            <div class="inline-flex flex-col items-center justify-center text-slate-400">
-                                <i class="fa-solid fa-money-bill-transfer text-4xl mb-3 opacity-20"></i>
-                                <p class="text-sm font-medium">لا توجد مصروفات مسجلة</p>
-                            </div>
+                        <td colspan="6" class="py-12 text-center text-[#55507A]">
+                            <i class="fa-solid fa-money-bill-transfer text-4xl text-[#C7B2FF] mb-2"></i>
+                            <p class="font-bold">لسه مفيش مصروفات مسجلة</p>
                         </td>
                     </tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
-        
-        <!-- Pagination -->
+
         @if($expenses->hasPages())
-        <div class="p-4 border-t border-slate-100 bg-slate-50/50">
+        <div class="pt-3 border-t border-[#F0EBFA]">
             {{ $expenses->appends(request()->query())->links() }}
         </div>
         @endif
     </div>
 
     <!-- Add Expense Modal -->
-    <div x-show="showAddModal" 
-         class="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-0"
-         style="display: none;">
-         
-        <div x-show="showAddModal" 
-             x-transition:enter="ease-out duration-300"
-             x-transition:enter-start="opacity-0"
-             x-transition:enter-end="opacity-100"
-             x-transition:leave="ease-in duration-200"
-             x-transition:leave-start="opacity-100"
-             x-transition:leave-end="opacity-0"
-             class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm"
-             @click="showAddModal = false"></div>
-
-        <div x-show="showAddModal" 
-             x-transition:enter="ease-out duration-300"
-             x-transition:enter-start="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-             x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
-             x-transition:leave="ease-in duration-200"
-             x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
-             x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-             class="bg-white rounded-3xl shadow-xl border border-slate-200 w-full max-w-lg relative z-10 overflow-hidden">
-            
-            <div class="p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
-                <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 bg-brand-primary/10 rounded-xl flex items-center justify-center text-brand-primary">
-                        <i class="fa-solid fa-plus"></i>
-                    </div>
-                    <h3 class="text-xl font-bold text-slate-800">إضافة مصروف جديد</h3>
-                </div>
-                <button @click="showAddModal = false" class="text-slate-400 hover:text-slate-600 transition-colors w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100">
-                    <i class="fa-solid fa-xmark text-lg"></i>
-                </button>
+    <div x-show="showAddModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#221A45]/55 backdrop-blur-xs">
+        <div @click.outside="showAddModal = false" class="bg-white rounded-[28px] shadow-2xl w-full max-w-lg overflow-hidden">
+            <div class="tk-modal-head">
+                <h3 class="text-[18px] font-extrabold text-white m-0">إضافة مصروف</h3>
+                <button type="button" @click="showAddModal = false" class="tk-btn white sm">إغلاق</button>
             </div>
 
-            <form action="{{ route('expenses.store') }}" method="POST" class="p-6">
+            <form action="{{ route('expenses.store') }}" method="POST" class="p-6 space-y-4">
                 @csrf
-                <div class="space-y-4">
-                    <div>
-                        <label class="block text-sm font-bold text-slate-700 mb-1.5">بيان المصروف (التصنيف) <span class="text-rose-500">*</span></label>
-                        <input type="text" name="statement" list="expense-categories" value="{{ old('statement') }}" required placeholder="اختر تصنيفاً أو اكتب تصنيفاً جديداً..." class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-brand-primary/20 text-slate-700 transition-all">
-                        <datalist id="expense-categories">
-                            @foreach(\App\Http\Controllers\SettingController::getDropdownList('expense_categories') as $cat)
-                                <option value="{{ $cat }}"></option>
-                            @endforeach
-                        </datalist>
-                    </div>
+                <div>
+                    <label class="block text-sm font-bold text-[#221A45] mb-1">بيان المصروف (التصنيف) <span class="text-[#8F1F14]">*</span></label>
+                    <input type="text" name="statement" list="expense-categories" value="{{ old('statement') }}" required placeholder="اختر تصنيفاً أو اكتب تصنيفاً جديداً..." class="tk-field w-full">
+                    <datalist id="expense-categories">
+                        @foreach(\App\Http\Controllers\SettingController::getDropdownList('expense_categories') as $cat)
+                            <option value="{{ $cat }}"></option>
+                        @endforeach
+                    </datalist>
+                </div>
 
-                    <div class="grid grid-cols-2 gap-4">
-                        <div>
-                            <label class="block text-sm font-bold text-slate-700 mb-1.5">المبلغ ({{ $settings['currency'] }}) <span class="text-rose-500">*</span></label>
-                            <input type="number" name="amount" value="{{ old('amount') }}" required min="0.01" step="0.01" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-brand-primary/20 text-slate-700 transition-all font-bold">
-                        </div>
-                        <div>
-                            <label class="block text-sm font-bold text-slate-700 mb-1.5">التاريخ <span class="text-rose-500">*</span></label>
-                            <input type="date" name="expense_date" value="{{ old('expense_date', date('Y-m-d')) }}" required class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-brand-primary/20 text-slate-700 transition-all">
-                        </div>
-                    </div>
-
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                        <label class="block text-sm font-bold text-slate-700 mb-1.5">ملاحظات إضافية (اختياري)</label>
-                        <textarea name="notes" rows="3" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-brand-primary/20 text-slate-700 transition-all resize-none">{{ old('notes') }}</textarea>
+                        <label class="block text-sm font-bold text-[#221A45] mb-1">المبلغ ({{ $settings['currency'] }}) <span class="text-[#8F1F14]">*</span></label>
+                        <input type="number" name="amount" value="{{ old('amount') }}" required min="0.01" step="0.01" class="tk-field w-full font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold text-[#221A45] mb-1">التاريخ <span class="text-[#8F1F14]">*</span></label>
+                        <input type="date" name="expense_date" value="{{ old('expense_date', date('Y-m-d')) }}" required class="tk-field w-full">
                     </div>
                 </div>
 
-                <div class="mt-8 flex items-center justify-end gap-3">
-                    <button type="button" @click="showAddModal = false" class="px-6 py-3 rounded-2xl font-bold text-slate-600 hover:bg-slate-100 transition-colors">
-                        إلغاء
-                    </button>
-                    <button type="submit" class="bg-brand-primary hover:bg-brand-primary/90 text-white px-8 py-3 rounded-2xl font-bold transition-colors shadow-lg shadow-brand-primary/20 flex items-center gap-2">
-                        <i class="fa-solid fa-check"></i>
-                        حفظ المصروف
-                    </button>
+                <div>
+                    <label class="block text-sm font-bold text-[#221A45] mb-1">ملاحظات (اختياري)</label>
+                    <textarea name="notes" rows="3" class="tk-field w-full resize-none">{{ old('notes') }}</textarea>
+                </div>
+
+                <div class="pt-2 flex items-center justify-end gap-2">
+                    <button type="button" @click="showAddModal = false" class="tk-btn soft">إلغاء</button>
+                    <button type="submit" class="tk-btn">حفظ المصروف</button>
                 </div>
             </form>
         </div>
@@ -261,21 +171,9 @@
         const ctx = document.getElementById('expensesChart');
         if (ctx) {
             const chartData = @json($expensesChartData);
-            
             const labels = chartData.map(item => item.statement);
             const data = chartData.map(item => item.total);
-            
-            // Generate some nice brand colors
-            const bgColors = [
-                'rgba(14, 165, 233, 0.7)', // sky
-                'rgba(16, 185, 129, 0.7)', // emerald
-                'rgba(244, 63, 94, 0.7)',  // rose
-                'rgba(245, 158, 11, 0.7)', // amber
-                'rgba(139, 92, 246, 0.7)', // violet
-                'rgba(236, 72, 153, 0.7)', // pink
-                'rgba(99, 102, 241, 0.7)'  // indigo
-            ];
-            const borderColors = bgColors.map(color => color.replace('0.7', '1'));
+            const bgColors = ['#6C43E0', '#FFD166', '#FF8F82', '#7CD4FF', '#5EE0B5', '#FF9BC4', '#FFB03A'];
 
             new Chart(ctx, {
                 type: 'bar',
@@ -285,9 +183,7 @@
                         label: 'المبلغ ({{ $settings["currency"] }})',
                         data: data,
                         backgroundColor: bgColors,
-                        borderColor: borderColors,
-                        borderWidth: 2,
-                        borderRadius: 8,
+                        borderRadius: 12,
                         barPercentage: 0.6
                     }]
                 },
@@ -297,19 +193,19 @@
                     plugins: {
                         legend: { display: false },
                         tooltip: {
-                            titleFont: { family: "'Cairo', sans-serif" },
-                            bodyFont: { family: "'Cairo', sans-serif" }
+                            titleFont: { family: "'Baloo Bhaijaan 2', sans-serif" },
+                            bodyFont: { family: "'Baloo Bhaijaan 2', sans-serif" }
                         }
                     },
                     scales: {
                         y: {
                             beginAtZero: true,
-                            grid: { color: 'rgba(0,0,0,0.05)' },
-                            ticks: { font: { family: "'Cairo', sans-serif" } }
+                            grid: { color: 'rgba(108, 67, 224, 0.08)' },
+                            ticks: { font: { family: "'Baloo Bhaijaan 2', sans-serif" } }
                         },
                         x: {
                             grid: { display: false },
-                            ticks: { font: { family: "'Cairo', sans-serif", weight: 'bold' } }
+                            ticks: { font: { family: "'Baloo Bhaijaan 2', sans-serif", weight: 'bold' } }
                         }
                     }
                 }
@@ -318,5 +214,4 @@
     });
 </script>
 @endpush
-
 @endsection

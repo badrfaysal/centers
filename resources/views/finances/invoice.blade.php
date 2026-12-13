@@ -65,10 +65,10 @@
             <div class="text-left">
                 <h2 class="text-3xl font-bold text-slate-300 uppercase tracking-wider mb-2">فاتورة مالية</h2>
                 <div class="text-sm font-semibold text-slate-600 bg-slate-50 px-3 py-1 rounded-lg inline-block">
-                    رقم: {{ $invoice['number'] ?? 'INV-000000' }}
+                    رقم: {{ $invoice->invoice_number ?? ($invoice['number'] ?? 'INV-000000') }}
                 </div>
                 <div class="text-sm text-slate-500 mt-2">
-                    التاريخ: {{ $invoice['date'] ?? date('Y-m-d') }}
+                    التاريخ: {{ $invoice->invoice_date ? $invoice->invoice_date->format('Y-m-d') : ($invoice['date'] ?? date('Y-m-d')) }}
                 </div>
             </div>
         </div>
@@ -85,11 +85,11 @@
                 <div class="font-bold text-slate-800">{{ $invoice['specialist_name'] ?? 'اسم الأخصائي' }}</div>
                 
                 <div class="mt-4 flex justify-end gap-2">
-                    <span class="px-3 py-1 bg-green-100 text-green-700 rounded-full text-xs font-bold border border-green-200">
-                        {{ $invoice['status'] ?? 'مدفوع' }}
+                    <span class="px-3 py-1 {{ ($invoice->payment_status ?? '') === 'refunded' ? 'bg-rose-100 text-rose-700 border-rose-200' : 'bg-green-100 text-green-700 border-green-200' }} rounded-full text-xs font-bold border">
+                        {{ $invoice->payment_status_label ?? ($invoice['status'] ?? 'مدفوع') }}
                     </span>
                     <span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-bold border border-blue-200">
-                        {{ $invoice['payment_method'] ?? 'نقدي' }}
+                        {{ $invoice->payment_method_label ?? ($invoice['payment_method'] ?? 'نقدي') }}
                     </span>
                 </div>
             </div>
@@ -127,12 +127,27 @@
 
         <!-- Totals & Notes -->
         <div class="flex justify-between items-start mb-12">
-            <!-- Notes -->
-            <div class="w-1/2 pr-4">
+            <!-- Notes & Refund Record -->
+            <div class="w-1/2 pr-4 space-y-3">
+                @if((float) ($invoice->refunded_amount ?? 0) > 0)
+                <div class="bg-rose-50 border border-rose-200 p-4 rounded-2xl">
+                    <h4 class="text-sm font-bold text-rose-800 mb-1.5 flex items-center gap-1.5">
+                        <i class="fas fa-rotate-left"></i> سجل الاسترداد المالي (Refund)
+                    </h4>
+                    <p class="text-sm font-bold text-rose-700">المبلغ المسترد: {{ number_format($invoice->refunded_amount, 2) }} {{ $settings['currency'] ?? 'ج.م' }}</p>
+                    @if($invoice->refund_reason)
+                    <p class="text-xs text-rose-700 mt-1">السبب: {{ $invoice->refund_reason }}</p>
+                    @endif
+                    @if($invoice->refunded_by || $invoice->refunded_at)
+                    <p class="text-[11px] text-rose-500 mt-1">بواسطة: {{ $invoice->refunded_by ?? 'الإدارة' }} {{ $invoice->refunded_at ? '• ' . $invoice->refunded_at->format('Y-m-d H:i') : '' }}</p>
+                    @endif
+                </div>
+                @endif
+
                 @if(!empty($invoice['notes']))
                 <div class="bg-amber-50 border border-amber-100 p-4 rounded-2xl">
                     <h4 class="text-sm font-bold text-amber-800 mb-2">ملاحظات:</h4>
-                    <p class="text-sm text-amber-700">{{ $invoice['notes'] }}</p>
+                    <p class="text-sm text-amber-700 whitespace-pre-line">{{ $invoice['notes'] }}</p>
                 </div>
                 @endif
             </div>

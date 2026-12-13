@@ -4,16 +4,14 @@
 @section('content')
 <div class="space-y-6" dir="rtl" lang="ar">
     <!-- Header -->
-    <div class="flex items-center justify-between">
-        <div class="flex items-center gap-3">
-            <div class="w-12 h-12 rounded-2xl bg-brand-primary/10 flex items-center justify-center text-brand-primary">
-                <i class="fa-solid fa-file-circle-plus text-2xl"></i>
-            </div>
-            <h1 class="text-2xl font-bold text-slate-800 font-cairo">إنشاء فاتورة جديدة</h1>
+    <div class="tk-head">
+        <div>
+            <h1>إنشاء فاتورة جديدة</h1>
+            <p>إصدار فاتورة جلسات أو باقة جديدة وتحديد حالة الدفع</p>
         </div>
-        <a href="{{ route('finances.index') }}" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 transition-colors flex items-center gap-2 font-medium">
-            <i class="fa-solid fa-arrow-right"></i>
-            عودة للمالية
+        <a href="{{ route('finances.index') }}" class="tk-btn white">
+            <i class="fa-solid fa-arrow-right text-xs"></i>
+            <span>عودة للمالية</span>
         </a>
     </div>
 

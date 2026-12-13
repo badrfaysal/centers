@@ -15,23 +15,18 @@
 }">
 
     <!-- الترويسة وأزرار التنقل -->
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div class="flex items-center gap-3">
-            <div class="w-11 h-11 rounded-2xl flex items-center justify-center text-white text-xl shadow-lg" style="background-color: #0d9488;">
-                <i class="fa-solid fa-user-pen"></i>
-            </div>
-            <div>
-                <h2 class="text-2xl font-black text-slate-800">تعديل بيانات الأخصائي: {{ $specialist->name }}</h2>
-                <p class="text-xs text-slate-500 font-semibold mt-0.5">تحديث التخصص، أوقات العمل، الغرفة الافتراضية، ونظام المحاسبة</p>
-            </div>
+    <div class="tk-head">
+        <div>
+            <h1>تعديل بيانات الأخصائي: {{ $specialist->name }}</h1>
+            <p>تحديث التخصص، أوقات العمل، الغرفة الافتراضية، ونظام المحاسبة</p>
         </div>
 
         <div class="flex items-center gap-2">
-            <a href="{{ route('specialists.show', $specialist) }}" class="px-4 py-2.5 bg-white border border-slate-200 rounded-2xl text-xs font-bold text-slate-700 hover:bg-slate-50 transition shadow-xs flex items-center gap-2">
-                <i class="fa-solid fa-id-badge"></i>
+            <a href="{{ route('specialists.show', $specialist) }}" class="tk-btn sun">
+                <i class="fa-solid fa-id-badge text-xs"></i>
                 <span>عرض البروفايل</span>
             </a>
-            <a href="{{ route('specialists.index') }}" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 rounded-2xl text-xs font-bold text-slate-700 transition">
+            <a href="{{ route('specialists.index') }}" class="tk-btn white">
                 العودة للقائمة
             </a>
         </div>

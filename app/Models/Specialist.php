@@ -29,6 +29,8 @@ class Specialist extends Model
         'work_days',
         'salary_type',
         'session_rate',
+        'monthly_salary',
+        'payout_rate',
         'photo_path',
         'bio',
         'status',
@@ -38,6 +40,8 @@ class Specialist extends Model
         'work_days'        => 'array',
         'experience_years' => 'integer',
         'session_rate'     => 'float',
+        'monthly_salary'   => 'float',
+        'payout_rate'      => 'float',
     ];
 
     public function children(): HasMany

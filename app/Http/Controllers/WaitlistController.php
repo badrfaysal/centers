@@ -9,48 +9,75 @@ use Illuminate\Http\Request;
 
 class WaitlistController extends Controller
 {
-    public function index(Request $request)
+    public static function syncTodayWaitlist(): void
     {
-        // Clean up waitlist items that were auto-added from calendar but their session status changed
-        $autoAddedWaitlists = \App\Models\Waitlist::where('status', 'waiting')
+        $autoAddedWaitlists = Waitlist::where('status', 'waiting')
             ->where('notes', 'like', 'تلقائي من الكالندر%')
             ->get();
 
-        foreach($autoAddedWaitlists as $waitlistItem) {
+        foreach ($autoAddedWaitlists as $waitlistItem) {
             $sessionStillPending = \App\Models\SessionSchedule::whereDate('session_date', today())
                 ->where('child_id', $waitlistItem->child_id)
                 ->where('specialist_id', $waitlistItem->specialist_id)
                 ->where('status', 'scheduled')
                 ->where('attendance_status', 'pending')
                 ->exists();
-                
+
             if (!$sessionStillPending) {
                 $waitlistItem->update(['status' => 'cancelled']);
             }
         }
 
-        // Auto-import today's sessions into waitlist
         $todaySessions = \App\Models\SessionSchedule::whereDate('session_date', today())
             ->where('status', 'scheduled')
             ->where('attendance_status', 'pending')
+            ->whereNotNull('specialist_id')
             ->get();
 
         foreach ($todaySessions as $session) {
-            $exists = \App\Models\Waitlist::where('child_id', $session->child_id)
+            $exists = Waitlist::where('child_id', $session->child_id)
                 ->where('specialist_id', $session->specialist_id)
                 ->where('status', 'waiting')
                 ->exists();
 
             if (!$exists) {
-                \App\Models\Waitlist::create([
-                    'child_id' => $session->child_id,
+                Waitlist::create([
+                    'child_id'      => $session->child_id,
                     'specialist_id' => $session->specialist_id,
-                    'priority' => 'normal',
-                    'status' => 'waiting',
-                    'notes' => 'تلقائي من الكالندر (وقت الجلسة: ' . \Carbon\Carbon::parse($session->start_time)->format('h:i A') . ')'
+                    'priority'      => 'normal',
+                    'status'        => 'waiting',
+                    'notes'         => 'تلقائي من الكالندر (وقت الجلسة: ' . \Carbon\Carbon::parse($session->start_time)->format('h:i A') . ')',
                 ]);
             }
         }
+    }
+
+    public function apiCenterScreenWaitlist()
+    {
+        self::syncTodayWaitlist();
+
+        $waitlist = Waitlist::with(['child', 'specialist'])
+            ->where('status', 'waiting')
+            ->orderByRaw("FIELD(priority, 'high', 'normal', 'low')")
+            ->orderBy('id', 'asc')
+            ->take(8)
+            ->get()
+            ->filter(fn ($item) => $item->child && $item->specialist)
+            ->map(function ($item) {
+                return [
+                    'child_name'      => $item->child->name,
+                    'specialist_name' => $item->specialist->name,
+                    'since'           => $item->created_at->diffForHumans(),
+                ];
+            })
+            ->values();
+
+        return response()->json($waitlist);
+    }
+
+    public function index(Request $request)
+    {
+        self::syncTodayWaitlist();
 
         $query = Waitlist::with(['child', 'specialist'])->where('status', 'waiting');
 

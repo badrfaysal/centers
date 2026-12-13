@@ -6,111 +6,72 @@
 <div class="space-y-8" x-data="parentPortalCalendarApp()">
 
     <!-- ==================== 1. بطاقة ترحيب ولي الأمر وهوية الطفل ==================== -->
-    <div class="bg-white rounded-3xl p-6 md:p-8 border border-slate-100 shadow-sm space-y-6">
-        
-        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-6 border-b border-slate-100">
-            
-            <!-- بيانات الطفل وصورته وولي الأمر -->
-            <div class="flex flex-col sm:flex-row items-center sm:items-start gap-5 text-center sm:text-right">
-                <div class="relative">
-                    <img src="{{ $child->avatar_url }}" alt="{{ $child->name }}" class="w-24 h-24 rounded-3xl object-cover ring-4 ring-purple-100 shadow-md">
-                    <span class="absolute -bottom-1 -right-1 w-5 h-5 rounded-full border-2 border-white bg-emerald-500" title="الحالة: نشط"></span>
+    <div class="tk-head">
+        <div class="flex flex-col sm:flex-row items-center sm:items-start gap-4 text-center sm:text-right">
+            <img src="{{ $child->avatar_url }}" alt="{{ $child->name }}" class="w-20 h-20 rounded-3xl object-cover ring-4 ring-white/30 shadow-md">
+            <div>
+                <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                    <span class="tk-tag bg-white text-[#3C1F94]">بوابة أولياء الأمور</span>
+                    <h1 class="m-0">{{ $child->name }}</h1>
+                    <span class="tk-tag bg-[#FFD166] text-[#2E1A00] font-mono">{{ $child->code }}</span>
                 </div>
-
-                <div class="space-y-1.5">
-                    <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                        <span class="text-xs font-extrabold px-3 py-1 bg-purple-50 text-purple-700 rounded-xl">بوابة أولياء الأمور</span>
-                        <h2 class="text-2xl font-black text-slate-800">{{ $child->name }}</h2>
-                        <span class="font-mono text-xs px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-700 font-bold">{{ $child->code }}</span>
-                    </div>
-
-                    <p class="text-xs text-slate-500 font-medium">
-                        مرحباً بك: <strong class="text-slate-800">{{ $child->parent_name }}</strong> ({{ $child->parent_relation }}) • الأخصائي المتابع: <strong class="text-slate-800">{{ $child->main_specialist ?? 'غير محدد' }}</strong>
-                    </p>
-
-                    <!-- سطور التشخيص المستقلة -->
-                    <div class="flex flex-wrap items-center justify-center sm:justify-start gap-1 pt-1">
-                        @foreach($child->diagnoses_list as $dg)
-                        <span class="px-2.5 py-0.5 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-700">
-                            {{ $dg }}
-                        </span>
-                        @endforeach
-                    </div>
-                </div>
+                <p class="mt-1">
+                    مرحباً بك: <strong class="text-white">{{ $child->parent_name }}</strong> ({{ $child->parent_relation }}) • الأخصائي المتابع: <strong class="text-[#FFD166]">{{ $child->main_specialist ?? 'غير محدد' }}</strong>
+                </p>
             </div>
-
-            <!-- مبدل الأطفال السريع وإجراءات التواصل -->
-            <div class="flex flex-col sm:flex-row items-center gap-3">
-                
-                @if($children->count() > 1)
-                <div class="text-right w-full sm:w-auto">
-                    <span class="text-[10px] font-bold text-slate-400 block mb-1">التبديل بين الأبناء:</span>
-                    <select @change="switchChild($event.target.value)" class="p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none w-full sm:w-48">
-                        @foreach($children as $ch)
-                        <option value="{{ $ch->id }}" {{ $ch->id == $child->id ? 'selected' : '' }}>{{ $ch->name }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                @endif
-
-                <a href="{{ route('parent.bookings.track', ['phone' => $child->phone]) }}" class="px-4 py-2.5 bg-teal-50 text-teal-800 hover:bg-teal-600 hover:text-white rounded-2xl text-xs font-bold transition flex items-center gap-1.5 border border-teal-200 shadow-2xs">
-                    <i class="fa-solid fa-calendar-check text-xs"></i>
-                    <span>متابعة طلبات الحجز</span>
-                </a>
-
-                <a href="https://wa.me/201012345678" target="_blank" class="w-full sm:w-auto px-4 py-2.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white rounded-2xl text-xs font-bold transition flex items-center justify-center gap-1.5 border border-emerald-100 shadow-2xs">
-                    <i class="fa-brands fa-whatsapp text-sm"></i>
-                    <span>واتساب المركز</span>
-                </a>
-            </div>
-
         </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            @if($children->count() > 1)
+            <select @change="switchChild($event.target.value)" class="tk-field rounded-full text-xs font-bold">
+                @foreach($children as $ch)
+                <option value="{{ $ch->id }}" {{ $ch->id == $child->id ? 'selected' : '' }}>{{ $ch->name }}</option>
+                @endforeach
+            </select>
+            @endif
+
+            <a href="{{ route('parent.bookings.track', ['phone' => $child->phone]) }}" class="tk-btn sun sm">
+                <i class="fa-solid fa-calendar-check text-xs"></i>
+                <span>متابعة طلبات الحجز</span>
+            </a>
+
+            @php
+                $centerWaNum = \App\Http\Controllers\DashboardController::formatWaPhone($centerSettings['whatsapp'] ?? ($centerSettings['phone'] ?? '01012345678'));
+            @endphp
+            <a href="https://wa.me/{{ $centerWaNum }}" target="_blank" class="tk-btn green sm">
+                <i class="fa-brands fa-whatsapp text-sm"></i>
+                <span>واتساب المركز</span>
+            </a>
+        </div>
+    </div>
+
+    <div class="tk-card">
+        <!-- سطور التشخيص المستقلة -->
+        @if(count($child->diagnoses_list) > 0)
+        <div class="flex flex-wrap items-center gap-1.5 pb-2 border-b border-[#F0EBFA]">
+            @foreach($child->diagnoses_list as $dg)
+            <span class="tk-tag text-xs">{{ $dg }}</span>
+            @endforeach
+        </div>
+        @endif
 
         <!-- إحصائيات سريعة للطفل لولي الأمر -->
-        <div class="grid grid-cols-2 sm:grid-cols-5 gap-4 text-xs font-medium">
-            <div class="p-3.5 rounded-2xl bg-purple-50/60 border border-purple-100 space-y-1">
-                <span class="text-[10px] font-bold text-purple-700 block">العمر الزمني:</span>
-                <p class="font-black text-slate-800 text-sm">{{ $child->age_text }}</p>
-                <p class="text-[10px] text-purple-600 font-bold">العقلي: {{ $child->mental_age ?? 'غير محدد' }}</p>
-            </div>
-
-            <div class="p-3.5 rounded-2xl bg-blue-50/60 border border-blue-100 space-y-1">
-                <span class="text-[10px] font-bold text-blue-700 block">الجلسات الموثقة:</span>
-                <p class="font-black text-slate-800 text-sm">{{ $sessions->count() }} جلسات</p>
-                <p class="text-[10px] text-blue-600 font-bold">مع تقارير وفيديوهات</p>
-            </div>
-
-            <div class="p-3.5 rounded-2xl bg-emerald-50/60 border border-emerald-100 space-y-1">
-                @php
-                    $totalProgress = count($iepGoals) > 0 ? collect($iepGoals)->avg('progress') : 0;
-                @endphp
-                <span class="text-[10px] font-bold text-emerald-700 block">نسبة إنجاز الأهداف:</span>
-                <p class="font-black text-emerald-800 text-sm">{{ round($totalProgress) }}% إتقان</p>
-                <p class="text-[10px] text-emerald-600 font-bold">متوسط تقدم المهارات</p>
-            </div>
-            
-            <div class="p-3.5 rounded-2xl bg-rose-50/60 border border-rose-100 space-y-1">
-                @php
-                    $c_schedules = $child->sessionSchedules()->get();
-                    $c_att = $c_schedules->where('attendance_status', 'attended')->count();
-                    $c_exc = $c_schedules->filter(function($s) { return $s->status === 'cancelled' || str_contains($s->notes ?? '', 'اعتذار'); })->count();
-                    $c_abs = max(0, $c_schedules->where('attendance_status', 'absent')->count() - $c_exc);
-                    $c_tot = $c_att + $c_abs + $c_exc;
-                    $c_att_pct = $c_tot > 0 ? round(($c_att / $c_tot) * 100) : 0;
-                    $c_abs_pct = $c_tot > 0 ? round(($c_abs / $c_tot) * 100) : 0;
-                @endphp
-                <span class="text-[10px] font-bold text-rose-700 block">إحصائيات الحضور:</span>
-                <p class="font-black text-slate-800 text-sm text-emerald-600">{{ $c_att_pct }}% حضور</p>
-                <p class="text-[10px] text-rose-600 font-bold">{{ $c_abs_pct }}% غياب</p>
-            </div>
-
-            <div class="p-3.5 rounded-2xl bg-amber-50/60 border border-amber-100 space-y-1">
-                <span class="text-[10px] font-bold text-amber-800 block">رصيد باقة الجلسات:</span>
-                <p class="font-black text-amber-900 text-sm">اشتراك نشط</p>
-                <p class="text-[10px] text-amber-700 font-bold">باقة الجلسات</p>
-            </div>
+        <div class="tk-stats">
+            <div class="tk-stat">العمر الزمني<b>{{ $child->age_text }}</b><span class="text-xs">العقلي: {{ $child->mental_age ?? 'غير محدد' }}</span></div>
+            <div class="tk-stat">الجلسات الموثقة<b>{{ $sessions->count() }}</b><span class="text-xs">مع تقارير وفيديوهات</span></div>
+            @php
+                $totalProgress = count($iepGoals) > 0 ? collect($iepGoals)->avg('progress') : 0;
+                $c_schedules = $child->sessionSchedules()->get();
+                $c_att = $c_schedules->where('attendance_status', 'attended')->count();
+                $c_exc = $c_schedules->filter(function($s) { return $s->status === 'cancelled' || str_contains($s->notes ?? '', 'اعتذار'); })->count();
+                $c_abs = max(0, $c_schedules->where('attendance_status', 'absent')->count() - $c_exc);
+                $c_tot = $c_att + $c_abs + $c_exc;
+                $c_att_pct = $c_tot > 0 ? round(($c_att / $c_tot) * 100) : 0;
+                $c_abs_pct = $c_tot > 0 ? round(($c_abs / $c_tot) * 100) : 0;
+            @endphp
+            <div class="tk-stat">نسبة إنجاز الأهداف<b>{{ round($totalProgress) }}%</b><span class="text-xs">متوسط تقدم المهارات</span></div>
+            <div class="tk-stat">نسبة الحضور<b>{{ $c_att_pct }}%</b><span class="text-xs">{{ $c_abs_pct }}% غياب</span></div>
         </div>
-
     </div>
 
 
@@ -194,11 +155,24 @@
     <!-- ==================== تبويب 0: جدول وكالندر مواعيد جلسات طفلي (Interactive Visual Calendar) ==================== -->
     <div x-show="activeTab === 'calendar'" class="space-y-6">
         
+        <!-- رصيد الجلسات المدفوعة مسبقاً لولي الأمر -->
+        @if(isset($prepaidSessionsCount) && $prepaidSessionsCount > 0)
+        <div class="rounded-2xl px-5 py-3.5 bg-emerald-50 border border-emerald-200 text-emerald-900 flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+            <div class="flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center"><i class="fa-solid fa-wallet"></i></span>
+                <div>
+                    <div class="font-black text-sm">رصيدك المدفوع مسبقاً: {{ $prepaidSessionsCount }} {{ $prepaidSessionsCount == 1 ? 'جلسة متاحة' : 'جلسات متاحة' }}</div>
+                    <div class="text-[11px] font-semibold text-emerald-700">تُخصم الجلسة من رصيدك فقط بعد تسجيل الأخصائي للحضور الفعلي.</div>
+                </div>
+            </div>
+        </div>
+        @endif
+
         <!-- الجلسة القادمة المميزة إن وجدت -->
         @php
             $nextSession = $schedules
                 ->where('attendance_status', 'pending')
-                ->where('status', '!=', 'cancelled')
+                ->where('status', 'scheduled')
                 ->where('session_date', '>=', now()->toDateString())
                 ->sortBy(function($s) {
                     return $s->session_date->format('Y-m-d') . ' ' . $s->start_time;
@@ -319,13 +293,14 @@
                                     <div @click.stop="openSessionDetail(sess)" 
                                          :class="{
                                             'bg-orange-100 text-orange-900 border-orange-400 line-through opacity-80': sess.status === 'cancelled',
-                                            'bg-emerald-100 text-emerald-900 border-emerald-300': sess.attendance_status === 'attended' && sess.status !== 'cancelled',
-                                            'bg-teal-50 text-teal-950 border-teal-200': sess.attendance_status !== 'attended' && sess.status !== 'cancelled'
+                                            'bg-amber-100 text-amber-900 border-amber-400': sess.status === 'rescheduled',
+                                            'bg-emerald-100 text-emerald-900 border-emerald-300': sess.attendance_status === 'attended' && sess.status !== 'cancelled' && sess.status !== 'rescheduled',
+                                            'bg-teal-50 text-teal-950 border-teal-200': sess.attendance_status !== 'attended' && sess.status === 'scheduled'
                                          }" 
                                          class="p-1.5 rounded-xl border text-[10px] font-black truncate shadow-2xs flex items-center gap-1 cursor-pointer hover:shadow-md transition">
-                                        <i class="fa-solid fa-clock text-[9px]" :class="sess.attendance_status === 'attended' ? 'text-emerald-600' : 'text-teal-600'"></i>
+                                        <i class="fa-solid fa-clock text-[9px]" :class="sess.attendance_status === 'attended' ? 'text-emerald-600' : (sess.status === 'rescheduled' ? 'text-amber-600' : 'text-teal-600')"></i>
                                         <span class="font-mono text-[9px]" x-text="sess.start_time.substring(0, 5)"></span>
-                                        <span class="truncate" x-text="sess.status === 'cancelled' ? 'اعتذار عن الجلسة' : sess.session_title"></span>
+                                        <span class="truncate" x-text="sess.status === 'cancelled' ? 'ملغاة / اعتذار' : (sess.status === 'rescheduled' ? 'مؤجلة (الرصيد محفوظ)' : sess.session_title)"></span>
                                         <i x-show="sess.attendance_status === 'attended'" class="fa-solid fa-check-circle text-[9px] text-emerald-600 mr-auto"></i>
                                     </div>
                                 </template>
@@ -414,21 +389,21 @@
                         </p>
                         <p class="text-slate-600 font-medium flex items-center gap-2">
                             <i class="fa-solid fa-clipboard-check text-emerald-600"></i>
-                            <span x-text="'حالة الجلسة: ' + (selectedSession.attendance_status === 'attended' ? 'تم الحضور' : (selectedSession.attendance_status === 'absent' ? 'غياب' : 'موعد مؤكد'))"></span>
+                            <span x-text="'حالة الجلسة: ' + (selectedSession.status === 'cancelled' ? 'ملغاة / اعتذار' : (selectedSession.status === 'rescheduled' ? 'مؤجلة (الرصيد محفوظ ليوم آخر)' : (selectedSession.attendance_status === 'attended' ? 'تم الحضور' : (selectedSession.attendance_status === 'absent' ? 'غياب' : (selectedSession.is_paid ? 'موعد مؤكد ومدفوع' : 'موعد مؤكد')))))"></span>
                         </p>
                     </div>
 
                     <div x-show="selectedSession.notes" class="p-3 bg-amber-50 rounded-2xl border border-amber-200 text-slate-700 text-xs italic">
-                        <span class="font-bold text-slate-800">توجيهات الأخصائي:</span> <span x-text="selectedSession.notes"></span>
+                        <span class="font-bold text-slate-800">توجيهات وملاحظات:</span> <span x-text="selectedSession.notes"></span>
                     </div>
 
                     <div class="pt-2 flex flex-col gap-2">
-                        <a :href="'https://wa.me/201012345678?text=' + encodeURIComponent('مرحباً، أستفسر عن موعد جلسة طفلي في تمام ' + selectedSession.formatted_time_range + ' يوم ' + selectedSession.session_date)" target="_blank" class="w-full py-3 px-4 rounded-2xl bg-emerald-600 text-white font-bold text-xs shadow-md hover:bg-emerald-700 transition flex items-center justify-center gap-2">
+                        <a :href="'https://wa.me/{{ \App\Http\Controllers\DashboardController::formatWaPhone($centerSettings['whatsapp'] ?? ($centerSettings['phone'] ?? '01012345678')) }}?text=' + encodeURIComponent('مرحباً، أستفسر عن موعد جلسة طفلي في تمام ' + selectedSession.formatted_time_range + ' يوم ' + selectedSession.session_date)" target="_blank" class="w-full py-3 px-4 rounded-2xl bg-emerald-600 text-white font-bold text-xs shadow-md hover:bg-emerald-700 transition flex items-center justify-center gap-2">
                             <i class="fa-brands fa-whatsapp text-base"></i>
                             <span>تواصل مع الاستقبال على واتساب</span>
                         </a>
-                        
-                        <form x-show="selectedSession.status !== 'cancelled' && selectedSession.attendance_status !== 'attended'" :action="'{{ route('parent.session.apologize', 'SESSION_ID') }}'.replace('SESSION_ID', selectedSession.id)" method="POST" onsubmit="return confirm('هل أنت متأكد من رغبتك في الاعتذار عن هذه الجلسة؟ سيتم إشعار المركز بذلك.')">
+
+                        <form x-show="selectedSession.status === 'scheduled' && selectedSession.attendance_status !== 'attended' && selectedSession.session_date >= new Date().toISOString().slice(0,10)" :action="'{{ route('parent.session.apologize', 'SESSION_ID') }}'.replace('SESSION_ID', selectedSession.id)" method="POST" onsubmit="return confirm('هل أنت متأكد من رغبتك في الاعتذار عن هذه الجلسة؟ سيتم إشعار المركز والأخصائي بذلك (وأي مبلغ مدفوع سيبقى محفوظاً في رصيدك).')">
                             @csrf
                             <button type="submit" class="w-full py-3 px-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 font-bold text-xs shadow-xs hover:bg-rose-100 hover:text-rose-800 transition flex items-center justify-center gap-2">
                                 <i class="fa-solid fa-hand-paper text-base"></i>

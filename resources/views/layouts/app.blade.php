@@ -974,6 +974,80 @@
         .new-sidebar::-webkit-scrollbar-thumb {
             background: var(--tk-sidebar-thumb);
         }
+
+        /* ==================== Snappy & Crisp Screen-to-Screen Transitions ==================== */
+        @view-transition {
+            navigation: auto;
+        }
+        html:not(.tk-theme-ripple) main.tk-page-stage {
+            view-transition-name: tk-page-stage;
+        }
+        html:not(.tk-theme-ripple) aside.new-sidebar {
+            view-transition-name: tk-sidebar;
+        }
+        ::view-transition-old(tk-sidebar),
+        ::view-transition-new(tk-sidebar) {
+            animation: none;
+        }
+        ::view-transition-old(tk-page-stage) {
+            animation: 120ms cubic-bezier(0.4, 0, 1, 1) both tkVtOut;
+        }
+        ::view-transition-new(tk-page-stage) {
+            animation: 210ms cubic-bezier(0.16, 1, 0.3, 1) both tkVtIn;
+        }
+        @keyframes tkVtOut {
+            from { opacity: 1; transform: translate3d(0, 0, 0); }
+            to   { opacity: 0; transform: translate3d(-26px, 0, 0); }
+        }
+        @keyframes tkVtIn {
+            from { opacity: 0; transform: translate3d(28px, 0, 0); }
+            to   { opacity: 1; transform: translate3d(0, 0, 0); }
+        }
+
+        /* Fallback crisp entrance for browsers without native View Transitions */
+        @supports not (view-transition-name: tk-page-stage) {
+            main.tk-page-stage {
+                animation: tkPageEnter 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+                will-change: opacity, transform;
+            }
+        }
+        @keyframes tkPageEnter {
+            from { opacity: 0; transform: translate3d(22px, 0, 0); }
+            to   { opacity: 1; transform: translate3d(0, 0, 0); }
+        }
+
+        /* Fast Top Navigation Progress Bar */
+        #tk-nav-progress {
+            position: fixed;
+            top: 0;
+            right: 0;
+            left: 0;
+            height: 3px;
+            z-index: 99999;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 120ms ease;
+        }
+        #tk-nav-progress .tk-np-bar {
+            height: 100%;
+            width: 0%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, var(--tk-primary, #6C43E0), var(--tk-accent, #FFD166), var(--tk-primary, #6C43E0));
+            box-shadow: 0 0 10px color-mix(in srgb, var(--tk-primary, #6C43E0) 65%, transparent);
+            transition: width 180ms cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        #tk-nav-progress.is-active {
+            opacity: 1;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            main.tk-page-stage,
+            ::view-transition-old(tk-page-stage),
+            ::view-transition-new(tk-page-stage) {
+                animation: none !important;
+                transition: none !important;
+            }
+        }
     </style>
 
     <!-- TomSelect for Searchable Selects -->
@@ -1008,9 +1082,18 @@
 </head>
 <body class="bg-[#FFF6EA] text-[#221A45] antialiased min-h-screen flex flex-col" x-data="{ sidebarOpen: false }">
 
+    <!-- شريط تقدم الانتقال بين الشاشات -->
+    <div id="tk-nav-progress" aria-hidden="true"><div class="tk-np-bar"></div></div>
+
     @php
-        $globalNewParentNotesCount = \App\Models\ParentMessage::whereNull('doctor_reply')->count();
-        $globalNewParentNotes = \App\Models\ParentMessage::with('child')->whereNull('doctor_reply')->latest()->take(5)->get();
+        $globalRealParentNotesQuery = \App\Models\ParentMessage::where('sender_role', 'parent')
+            ->where(function ($q) {
+                $q->whereNull('subject')
+                  ->orWhere('subject', 'not like', 'اعتذار عاجل - الطفل:%');
+            })
+            ->whereNull('doctor_reply');
+        $globalNewParentNotesCount = (clone $globalRealParentNotesQuery)->count();
+        $globalNewParentNotes = (clone $globalRealParentNotesQuery)->with(['child', 'specialist'])->latest()->take(5)->get();
 
         $globalSpecialistsCount = \App\Models\Specialist::count();
         $globalPendingBookingsCount = \App\Models\ConsultationBooking::where('status', 'pending')->count();
@@ -1523,14 +1606,23 @@
                                 $q->where('sender_type', 'parent')->whereNull('read_at');
                             })->latest()->take(3)->get();
                         $specBellMsgs = \App\Models\ParentMessage::where('recipient_type', 'specialist')
+                            ->where('sender_role', 'parent')
                             ->whereNull('doctor_reply')
                             ->where(function ($q) use ($currentSpecId, $currentSpecName) {
                                 if ($currentSpecId) {
-                                    $q->where('specialist_id', $currentSpecId);
+                                    $q->where('specialist_id', $currentSpecId)
+                                      ->orWhere(function ($sub) use ($currentSpecName) {
+                                          $sub->whereNull('specialist_id')
+                                              ->whereHas('child', function ($qc) use ($currentSpecName) {
+                                                  $qc->where('main_specialist', $currentSpecName);
+                                              });
+                                      });
+                                } else {
+                                    $q->whereNull('specialist_id')
+                                      ->whereHas('child', function ($qc) use ($currentSpecName) {
+                                          $qc->where('main_specialist', $currentSpecName);
+                                      });
                                 }
-                                $q->orWhereHas('child', function ($qc) use ($currentSpecName) {
-                                    $qc->where('main_specialist', $currentSpecName);
-                                });
                             })
                             ->latest()->take(3)->get();
                         $specBellCount = $specBellNotes->count() + $specBellMsgs->count();
@@ -1594,7 +1686,7 @@
             @endif
 
             <!-- جسم الصفحة الرئيسي -->
-            <main id="top" class="px-4 md:px-7 py-4 pb-8 space-y-6 flex-1">
+            <main id="top" class="tk-page-stage px-4 md:px-7 py-4 pb-8 space-y-6 flex-1">
                 @yield('content')
             </main>
 
@@ -1780,8 +1872,12 @@
                     Math.max(y, window.innerHeight - y)
                 );
 
+                document.documentElement.classList.add('tk-theme-ripple');
                 const transition = document.startViewTransition(() => {
                     applyModeImmediate(next);
+                });
+                transition.finished.finally(() => {
+                    document.documentElement.classList.remove('tk-theme-ripple');
                 });
 
                 transition.ready.then(() => {
@@ -1842,6 +1938,79 @@
         };
 
         syncLabels(document.documentElement.getAttribute('data-theme') || 'light');
+    })();
+    </script>
+
+    <!-- ==================== Fast Zero-Delay Navigation Progress + Hover Prefetch ==================== -->
+    <script>
+    (function() {
+        const progressWrap = document.getElementById('tk-nav-progress');
+        const progressBar = progressWrap ? progressWrap.querySelector('.tk-np-bar') : null;
+        let navTimer = null;
+        const prefetched = new Set();
+
+        function startProgress() {
+            if (!progressWrap || !progressBar) return;
+            progressWrap.classList.add('is-active');
+            progressBar.style.width = '38%';
+            clearTimeout(navTimer);
+            navTimer = setTimeout(() => { progressBar.style.width = '82%'; }, 90);
+        }
+
+        function resetTransitionState() {
+            clearTimeout(navTimer);
+            if (progressWrap && progressBar) {
+                progressBar.style.width = '100%';
+                setTimeout(() => {
+                    progressWrap.classList.remove('is-active');
+                    progressBar.style.width = '0%';
+                }, 110);
+            }
+        }
+
+        window.addEventListener('pageshow', resetTransitionState);
+
+        // Prefetch safe sidebar & tab links on hover so clicks open near-instantly!
+        document.addEventListener('pointerenter', function(e) {
+            const link = e.target && e.target.closest ? e.target.closest('aside.new-sidebar a[href], #tkTabsBar a[href]') : null;
+            if (!link || link.target === '_blank' || link.hasAttribute('download')) return;
+            try {
+                const u = new URL(link.href, window.location.origin);
+                if (u.origin !== window.location.origin) return;
+                if (u.pathname === window.location.pathname && u.search === window.location.search) return;
+                if (u.pathname.includes('logout') || u.pathname.includes('scan') || u.pathname.startsWith('/api/')) return;
+                if (prefetched.has(u.href)) return;
+                prefetched.add(u.href);
+                const pf = document.createElement('link');
+                pf.rel = 'prefetch';
+                pf.href = u.href;
+                document.head.appendChild(pf);
+            } catch (err) {}
+        }, true);
+
+        // Zero-delay navigation — never blocks or delays the browser!
+        document.addEventListener('click', function(e) {
+            if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            const link = e.target.closest && e.target.closest('a[href]');
+            if (!link || link.hasAttribute('download') || link.getAttribute('target') === '_blank') return;
+
+            const rawHref = (link.getAttribute('href') || '').trim();
+            if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('javascript:') || rawHref.startsWith('mailto:') || rawHref.startsWith('tel:')) return;
+
+            try {
+                const targetUrl = new URL(link.href, window.location.origin);
+                if (targetUrl.origin !== window.location.origin) return;
+                if (targetUrl.pathname === window.location.pathname && targetUrl.search === window.location.search) return;
+                startProgress();
+            } catch (err) {}
+        });
+
+        document.addEventListener('submit', function(e) {
+            if (e.defaultPrevented) return;
+            const form = e.target;
+            if (form && form.getAttribute('target') === '_blank') return;
+            startProgress();
+        });
     })();
     </script>
 

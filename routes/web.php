@@ -46,10 +46,11 @@ Route::middleware(['auth'])->group(function () {
     // الصفحة الرئيسية (توجّه كل دور لبوابته تلقائياً)
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
 
-    // محرك إشعارات الدايناميك آيلاند الموحد لجميع الأدوار + تأكيد القراءة
+    // محرك إشعارات الدايناميك آيلاند الموحد لجميع الأدوار + تأكيد القراءة + التزامن المباشر للجلسات
     Route::get('/api/live-notifications', [DashboardController::class, 'getLiveNotifications'])->name('api.live-notifications');
     Route::get('/api/urgent-notifications', [DashboardController::class, 'getUrgentNotifications'])->name('api.urgent-notifications');
     Route::post('/api/notifications/ack', [DashboardController::class, 'acknowledgeNotification'])->name('api.notifications.ack');
+    Route::get('/api/schedules/live', [ScheduleController::class, 'liveEvents'])->name('api.schedules.live');
 });
 
 // ==================== 1. مسارات الإدارة والاستقبال (admin, user) ====================
@@ -71,6 +72,7 @@ Route::middleware(['auth', 'role:admin,user'])->group(function () {
     Route::post('/schedules/{schedule}/postpone-credit', [ScheduleController::class, 'postponeWithCredit'])->name('schedules.postpone_credit');
     Route::get('/api/check-prepaid', [ScheduleController::class, 'checkPrepaid'])->name('api.check_prepaid');
     Route::put('/schedules/{schedule}', [ScheduleController::class, 'update'])->name('schedules.update');
+    Route::post('/api/schedules/{schedule}/quick-reassign', [ScheduleController::class, 'quickReassign'])->name('api.schedules.quick_reassign');
     Route::post('/schedules/transfer', [ScheduleController::class, 'transferSessions'])->name('schedules.transfer');
     Route::delete('/schedules/{schedule}', [ScheduleController::class, 'destroy'])->name('schedules.destroy');
 

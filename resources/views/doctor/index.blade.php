@@ -285,7 +285,13 @@
             <div x-show="activeTab === 'messages'" class="space-y-6">
         <div>
             <h3 class="font-black text-lg text-slate-800">صندوق رسائل واستفسارات أولياء الأمور</h3>
-            <p class="text-xs text-slate-400 font-semibold mt-0.5">الرسائل والملاحظات المرسلة من الأهالي الموجهة للأخصائي أو إدارة المركز</p>
+            <p class="text-xs text-slate-400 font-semibold mt-0.5">
+                @if(auth()->check() && auth()->user()->role === 'specialist')
+                    الرسائل والملاحظات الموجهة إليك مباشرة من أولياء الأمور (تظهر لك رسائلك الخاصة فقط)
+                @else
+                    الرسائل والملاحظات الموجهة للأخصائيين من أولياء الأمور
+                @endif
+            </p>
         </div>
 
         <div class="space-y-4">
@@ -362,7 +368,7 @@
                             <form x-show="showEdit" x-transition action="{{ route('doctor.message.reply') }}" method="POST" class="w-full sm:w-[85%] bg-white p-2 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row gap-2">
                                 @csrf
                                 <input type="hidden" name="message_id" value="{{ $pmsg->id }}">
-                                <input type="hidden" name="replied_by" value="{{ $pmsg->child ? ($pmsg->child->main_specialist ?? 'أ. معالج نفسي') : 'أ. معالج نفسي' }}">
+                                <input type="hidden" name="replied_by" value="{{ auth()->user()?->name ?? ($pmsg->child?->main_specialist ?? 'الأخصائي') }}">
                                 
                                 <textarea name="doctor_reply" required rows="1" placeholder="{{ $pmsg->doctor_reply ? 'تعديل الرد...' : 'اكتب ردك لولي الأمر هنا...' }}" class="flex-1 p-2 sm:p-3 bg-transparent border-0 outline-none focus:ring-0 text-xs font-medium resize-none min-h-[40px]">{{ $pmsg->doctor_reply }}</textarea>
                                 

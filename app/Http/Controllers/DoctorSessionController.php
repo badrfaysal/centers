@@ -75,20 +75,29 @@ class DoctorSessionController extends Controller
         }
         $videoComments = $commentsQuery->get();
 
-        // 3. رسائل واستفسارات أولياء الأمور الموجهة للأخصائي (مفلترة بالأخصائي)
-        $messagesQuery = ParentMessage::with('child')
+        // 3. رسائل واستفسارات أولياء الأمور الموجهة للأخصائي فقط (عزل تام لكل أخصائي)
+        $messagesQuery = ParentMessage::with(['child', 'specialist'])
             ->where('recipient_type', 'specialist')
+            ->where('sender_role', 'parent')
             ->latest();
 
         if ($specialistFilter && $specialistFilter !== 'all') {
             $specId = $currentSpec?->id ?? Specialist::where('name', $specialistFilter)->value('id');
             $messagesQuery->where(function ($q) use ($specId, $specialistFilter) {
                 if ($specId) {
-                    $q->where('specialist_id', $specId);
+                    $q->where('specialist_id', $specId)
+                      ->orWhere(function ($sub) use ($specialistFilter) {
+                          $sub->whereNull('specialist_id')
+                              ->whereHas('child', function ($qc) use ($specialistFilter) {
+                                  $qc->where('main_specialist', $specialistFilter);
+                              });
+                      });
+                } else {
+                    $q->whereNull('specialist_id')
+                      ->whereHas('child', function ($qc) use ($specialistFilter) {
+                          $qc->where('main_specialist', $specialistFilter);
+                      });
                 }
-                $q->orWhereHas('child', function ($qc) use ($specialistFilter) {
-                    $qc->where('main_specialist', $specialistFilter);
-                });
             });
         }
         $parentMessages = $messagesQuery->get()->groupBy('child_id');
@@ -373,13 +382,39 @@ class DoctorSessionController extends Controller
         $validated = $request->validate([
             'message_id'   => 'required|exists:parent_messages,id',
             'doctor_reply' => 'required|string|min:2|max:2000',
-            'replied_by'   => 'required|string|max:100',
+            'replied_by'   => 'nullable|string|max:100',
         ]);
 
-        $message = ParentMessage::findOrFail($validated['message_id']);
+        $message = ParentMessage::with('child')->findOrFail($validated['message_id']);
+        $user = auth()->user();
+        $repliedBy = trim((string) ($validated['replied_by'] ?? '')) ?: ($user?->name ?? 'الأخصائي');
+        $specialistIdToSave = $message->specialist_id;
+
+        if ($user && $user->role === 'specialist') {
+            $currentSpec = $this->currentSpecialist();
+            $currentSpecName = $currentSpec ? $currentSpec->name : $user->name;
+
+            $isForThisSpecialist = ($message->recipient_type === 'specialist')
+                && ($message->sender_role === 'parent')
+                && (
+                    ($currentSpec && (int) $message->specialist_id === (int) $currentSpec->id)
+                    || ($message->specialist_id === null && $message->child && $message->child->main_specialist === $currentSpecName)
+                );
+
+            if (!$isForThisSpecialist) {
+                abort(403, 'غير مصرح لك بالرد على هذه الرسالة؛ يمكنك فقط الاطلاع والرد على الرسائل الموجهة إليك.');
+            }
+
+            $repliedBy = $currentSpecName;
+            if (!$specialistIdToSave && $currentSpec) {
+                $specialistIdToSave = $currentSpec->id;
+            }
+        }
+
         $message->update([
+            'specialist_id'   => $specialistIdToSave,
             'doctor_reply'    => $validated['doctor_reply'],
-            'replied_by'      => $validated['replied_by'],
+            'replied_by'      => $repliedBy,
             'replied_at'      => now(),
             'status'          => 'resolved',
             'acknowledged_at' => now(),

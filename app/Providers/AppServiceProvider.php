@@ -8,7 +8,12 @@ use App\Http\Controllers\SettingController;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
+use Illuminate\Support\Facades\Cache;
 use App\Models\AuditLog;
+use App\Models\SessionSchedule;
+use App\Models\Invoice;
+use App\Models\ParentMessage;
+use App\Models\Waitlist;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -68,5 +73,14 @@ class AppServiceProvider extends ServiceProvider
         View::composer('*', function ($view) {
             $view->with('centerSettings', SettingController::getSettings());
         });
+
+        // Real-time Cross-Portal Sync Bus: bump version automatically on any schedule/payment/message/waitlist change
+        $bumpSync = function () {
+            Cache::put('center_sync_version', (string) round(microtime(true) * 1000), 86400);
+        };
+        foreach ([SessionSchedule::class, Invoice::class, ParentMessage::class, Waitlist::class] as $syncModel) {
+            $syncModel::saved($bumpSync);
+            $syncModel::deleted($bumpSync);
+        }
     }
 }

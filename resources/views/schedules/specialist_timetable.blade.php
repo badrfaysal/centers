@@ -651,6 +651,34 @@ function specialistCalendarApp() {
 
         init() {
             this.calculateCalendar();
+            window.addEventListener('tk-live-sync', () => this.refreshLiveSessions());
+        },
+
+        async refreshLiveSessions() {
+            try {
+                const res = await fetch('/api/schedules/live?scope=specialist&specialist=' + encodeURIComponent(this.specialistName || ''), {
+                    headers: { 'Accept': 'application/json' },
+                    cache: 'no-store'
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                if (!Array.isArray(data.events)) return;
+                const prevIds = new Set(this.allSessions.map(s => s.id));
+                const added = data.events.filter(s => !prevIds.has(s.id));
+                this.allSessions = data.events;
+                if (this.selectedSession) {
+                    const fresh = this.allSessions.find(s => s.id === this.selectedSession.id);
+                    if (fresh) this.selectedSession = fresh;
+                }
+                if (this.daySummaryModalOpen && this.sessionDate) {
+                    this.daySessions = this.allSessions.filter(s => s.session_date === this.sessionDate);
+                }
+                if (added.length > 0 && window.tkIslandToast) {
+                    const newest = added[added.length - 1];
+                    if (window.TkSoundEngine) window.TkSoundEngine.play('message');
+                    window.tkIslandToast('sky', 'تمت إضافة جلسة جديدة لجدولك!', (newest.child_name || '') + ' • ' + (newest.session_date || '') + ' ' + (newest.start_time || '').substring(0, 5));
+                }
+            } catch (e) {}
         },
 
         calculateCalendar() {

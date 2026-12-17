@@ -143,7 +143,9 @@ class ParentPortalController extends Controller
             $prepaidSessionsCount = max(0, (int) $activeInvoices->sum('sessions_count') - (int) $activeInvoices->sum('consumed_sessions'));
         }
 
-        return view('parent.portal', compact('child', 'children', 'sessions', 'messages', 'ratings', 'iepGoals', 'schedules', 'calendarEvents', 'childMedia', 'prepaidSessionsCount'));
+        $availableSpecialists = Specialist::where('status', 'active')->orderBy('name')->get(['id', 'name', 'specialization']);
+
+        return view('parent.portal', compact('child', 'children', 'sessions', 'messages', 'ratings', 'iepGoals', 'schedules', 'calendarEvents', 'childMedia', 'prepaidSessionsCount', 'availableSpecialists'));
     }
 
     /**
@@ -206,6 +208,7 @@ class ParentPortalController extends Controller
         $validated = $request->validate([
             'child_id'       => 'required|exists:children,id',
             'recipient_type' => 'required|in:specialist,center',
+            'specialist_id'  => 'nullable|exists:specialists,id',
             'parent_name'    => 'required|string|max:100',
             'subject'        => 'nullable|string|max:150',
             'message'        => 'required|string|max:2000',
@@ -213,16 +216,35 @@ class ParentPortalController extends Controller
 
         $this->assertParentOwnsChild((int) $validated['child_id']);
 
-        $child = Child::find($validated['child_id']);
-        $specialist = ($child && $child->main_specialist)
-            ? Specialist::where('name', $child->main_specialist)->first()
-            : null;
+        $specialistId = null;
+        if ($validated['recipient_type'] === 'specialist') {
+            if (!empty($validated['specialist_id'])) {
+                $specialistId = (int) $validated['specialist_id'];
+            } else {
+                $child = Child::find($validated['child_id']);
+                if ($child && $child->main_specialist) {
+                    $specialist = Specialist::where('name', $child->main_specialist)->first();
+                    if (!$specialist) {
+                        $normalized = preg_replace('/\s+/', ' ', trim($child->main_specialist));
+                        $specialist = Specialist::get(['id', 'name'])->first(function ($s) use ($normalized) {
+                            return preg_replace('/\s+/', ' ', trim($s->name)) === $normalized;
+                        });
+                    }
+                    $specialistId = $specialist?->id;
+                }
+            }
+        }
 
-        ParentMessage::create(array_merge($validated, [
-            'specialist_id' => $specialist?->id,
-            'sender_role'   => 'parent',
-            'status'        => 'new',
-        ]));
+        ParentMessage::create([
+            'child_id'       => $validated['child_id'],
+            'recipient_type' => $validated['recipient_type'],
+            'specialist_id'  => $specialistId,
+            'parent_name'    => $validated['parent_name'],
+            'subject'        => $validated['subject'] ?? null,
+            'message'        => $validated['message'],
+            'sender_role'    => 'parent',
+            'status'         => 'new',
+        ]);
 
         return redirect()->back()->with('success', 'تم إرسال رسالتك بنجاح.');
     }

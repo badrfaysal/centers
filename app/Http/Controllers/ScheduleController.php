@@ -1028,4 +1028,225 @@ class ScheduleController extends Controller
     {
         return SettingController::getDropdownList('rooms');
     }
+
+    /**
+     * AJAX 1-click quick reassignment of a session to an alternative specialist directly from the Full-Screen Apology Popup!
+     */
+    public function quickReassign(Request $request, SessionSchedule $schedule)
+    {
+        $validated = $request->validate([
+            'specialist_id' => 'required|exists:specialists,id',
+            'msg_id'        => 'nullable|integer',
+        ]);
+
+        $newSpec = Specialist::findOrFail($validated['specialist_id']);
+        $oldSpecName = $schedule->specialist_name;
+        $dateStr = $schedule->session_date ? $schedule->session_date->format('Y-m-d') : today()->toDateString();
+
+        // Check work days
+        $dateObj = Carbon::parse($dateStr);
+        $days = ['Saturday' => 'السبت', 'Sunday' => 'الأحد', 'Monday' => 'الإثنين', 'Tuesday' => 'الثلاثاء', 'Wednesday' => 'الأربعاء', 'Thursday' => 'الخميس', 'Friday' => 'الجمعة'];
+        $arabicDay = $days[$dateObj->format('l')] ?? $dateObj->format('l');
+
+        if (is_array($newSpec->work_days) && !empty($newSpec->work_days) && !in_array($arabicDay, $newSpec->work_days, true)) {
+            return response()->json([
+                'ok'      => false,
+                'message' => "الأخصائي البديل ({$newSpec->name}) لا يعمل يوم {$arabicDay}. يرجى اختيار أخصائي آخر.",
+            ], 422);
+        }
+
+        // Check specialist time conflict
+        $st = $schedule->start_time;
+        $et = $schedule->end_time ?: Carbon::parse($st)->addMinutes(45)->format('H:i:s');
+        $specBusy = SessionSchedule::whereDate('session_date', $dateStr)
+            ->where('id', '!=', $schedule->id)
+            ->whereNotIn('status', ['cancelled', 'rescheduled'])
+            ->where(function ($q) use ($newSpec) {
+                $q->where('specialist_id', $newSpec->id)
+                  ->orWhere('specialist_name', $newSpec->name);
+            })
+            ->where('start_time', '<', $et)
+            ->whereRaw("COALESCE(end_time, ADDTIME(start_time, '00:45:00')) > ?", [$st])
+            ->exists();
+
+        if ($specBusy) {
+            return response()->json([
+                'ok'      => false,
+                'message' => "الأخصائي ({$newSpec->name}) لديه جلسة أخرى متعارضة في نفس التوقيت ({$schedule->formatted_time_range}). اختر أخصائياً آخر.",
+            ], 422);
+        }
+
+        $transferNote = "تم نقل الجلسة فوراً من ({$oldSpecName}) إلى الأخصائي البديل ({$newSpec->name})";
+        $schedule->update([
+            'specialist_id'     => $newSpec->id,
+            'specialist_name'   => $newSpec->name,
+            'status'            => 'scheduled',
+            'attendance_status' => 'pending',
+            'notes'             => $transferNote . ($schedule->notes ? ' | ' . $schedule->notes : ''),
+        ]);
+
+        // Acknowledge the apology ParentMessage so the alarm clears across all admin tabs
+        if (!empty($validated['msg_id'])) {
+            ParentMessage::where('id', $validated['msg_id'])->update([
+                'acknowledged_at' => now(),
+                'status'          => 'resolved',
+                'doctor_reply'    => $transferNote,
+                'replied_by'      => auth()->user()?->name ?? 'الإدارة',
+                'replied_at'      => now(),
+            ]);
+        }
+
+        // Notify Parent AND New Specialist immediately (appears live in their portals!)
+        $child = $schedule->child;
+        if ($child) {
+            ParentMessage::create([
+                'child_id'            => $child->id,
+                'specialist_id'       => $newSpec->id,
+                'session_schedule_id' => $schedule->id,
+                'parent_name'         => 'إدارة المركز',
+                'recipient_type'      => 'specialist',
+                'sender_role'         => 'system',
+                'status'              => 'new',
+                'subject'             => 'نقل موعد جلسة — تعيين أخصائي بديل',
+                'message'             => "تم نقل جلسة البطل ({$child->name}) بتاريخ {$dateStr} الساعة {$schedule->formatted_time_range} إلى الأخصائي ({$newSpec->name}) بدلاً من ({$oldSpecName}).",
+                'is_urgent'           => true,
+            ]);
+        }
+
+        return response()->json([
+            'ok'              => true,
+            'message'         => "تم نقل الجلسة بنجاح إلى ({$newSpec->name}) وإشعار ولي الأمر والأخصائي البديل وتحديث جميع الجداول تلقائياً!",
+            'new_specialist'  => $newSpec->name,
+            'schedule_id'     => $schedule->id,
+        ]);
+    }
+
+    /**
+     * Real-time live calendar events JSON endpoint (role-scoped) for zero-refresh sync across all portals.
+     */
+    public function liveEvents(Request $request)
+    {
+        $user = auth()->user();
+        if (!$user) {
+            return response()->json(['events' => []], 401);
+        }
+
+        $scope = $request->input('scope', $user->role);
+
+        if ($user->role === 'parent' || $scope === 'parent') {
+            $child = null;
+            if ($user->role === 'parent') {
+                $cleanPhone = preg_replace('/\D+/', '', (string) ($user->phone ?? ''));
+                $owned = Child::where(function ($q) use ($user, $cleanPhone) {
+                    $q->where('user_id', $user->id);
+                    if ($user->username) {
+                        $q->orWhere('national_id', $user->username);
+                    }
+                    if ($cleanPhone !== '') {
+                        $q->orWhere('phone', $user->phone)->orWhere('phone', $cleanPhone);
+                    }
+                })->get();
+                $child = $request->filled('child_id')
+                    ? $owned->firstWhere('id', (int) $request->child_id)
+                    : $owned->first();
+            } else {
+                $child = $request->filled('child_id') ? Child::find($request->child_id) : Child::first();
+            }
+
+            if (!$child) {
+                return response()->json(['events' => [], 'prepaid_sessions' => 0]);
+            }
+
+            $schedules = $child->sessionSchedules()->orderBy('session_date')->orderBy('start_time')->get();
+            $events = $schedules->map(fn ($s) => [
+                'id'                   => $s->id,
+                'child_id'             => $s->child_id,
+                'specialist_name'      => $s->specialist_name,
+                'session_title'        => $s->session_title,
+                'session_date'         => $s->session_date ? $s->session_date->format('Y-m-d') : '',
+                'start_time'           => $s->start_time,
+                'end_time'             => $s->end_time,
+                'formatted_time_range' => $s->formatted_time_range,
+                'room_name'            => $s->room_name,
+                'status'               => $s->status,
+                'attendance_status'    => $s->attendance_status,
+                'is_paid'              => (bool) $s->invoice_id,
+                'notes'                => $s->notes,
+                'day_name_arabic'      => $s->day_name_arabic,
+            ])->values();
+
+            $activeInv = Invoice::where('child_id', $child->id)->where('payment_status', '!=', 'refunded')->get();
+            $prepaid = max(0, (int) $activeInv->sum('sessions_count') - (int) $activeInv->sum('consumed_sessions'));
+
+            return response()->json([
+                'sync_version'     => Cache::get('center_sync_version', '0'),
+                'events'           => $events,
+                'prepaid_sessions' => $prepaid,
+            ]);
+        }
+
+        // Specialist or Admin calendar
+        $query = SessionSchedule::with(['child', 'invoice'])->orderBy('session_date')->orderBy('start_time');
+
+        if ($user->role === 'specialist' || $scope === 'specialist') {
+            $currentSpec = $this->resolveCurrentSpecialist();
+            $specName = ($user->role === 'specialist')
+                ? ($currentSpec ? $currentSpec->name : $user->name)
+                : $request->input('specialist');
+            $specId = ($user->role === 'specialist')
+                ? $currentSpec?->id
+                : ($specName ? Specialist::where('name', $specName)->value('id') : null);
+
+            if ($specName || $specId) {
+                $query->where(function ($q) use ($specId, $specName) {
+                    if ($specId) {
+                        $q->where('specialist_id', $specId);
+                    }
+                    if ($specName) {
+                        $q->orWhere('specialist_name', $specName);
+                    }
+                });
+            }
+        }
+
+        $schedules = $query->get();
+        $reportedKeys = \App\Models\TherapySession::select('child_id', 'session_date')
+            ->get()
+            ->mapWithKeys(fn ($ts) => [$ts->child_id . '|' . ($ts->session_date ? $ts->session_date->format('Y-m-d') : '') => true]);
+
+        $events = $schedules->map(function ($s) use ($reportedKeys) {
+            $dateStr = $s->session_date ? $s->session_date->format('Y-m-d') : '';
+            return [
+                'id'                    => $s->id,
+                'child_id'              => $s->child_id,
+                'child_name'            => $s->child ? $s->child->name : 'طفل غير معروف',
+                'child_code'            => $s->child ? $s->child->code : '',
+                'specialist_id'         => $s->specialist_id,
+                'specialist_name'       => $s->specialist_name,
+                'session_title'         => $s->session_title,
+                'session_date'          => $dateStr,
+                'start_time'            => $s->start_time,
+                'end_time'              => $s->end_time,
+                'formatted_time_range'  => $s->formatted_time_range,
+                'room_name'             => $s->room_name,
+                'status'                => $s->status,
+                'attendance_status'     => $s->attendance_status,
+                'invoice_id'            => $s->invoice_id,
+                'invoice_number'        => $s->invoice?->invoice_number,
+                'invoice_paid_amount'   => $s->invoice ? (float) $s->invoice->paid_amount : 0,
+                'invoice_session_price' => $s->invoice ? (float) $s->invoice->session_price : 0,
+                'is_paid'               => (bool) $s->invoice_id,
+                'invoice_consumed'      => (bool) $s->invoice_consumed,
+                'has_report'            => isset($reportedKeys[$s->child_id . '|' . $dateStr]),
+                'notes'                 => $s->notes,
+                'whatsapp_reminder_url' => $s->whatsapp_reminder_url,
+                'day_name_arabic'       => $s->day_name_arabic,
+            ];
+        })->values();
+
+        return response()->json([
+            'sync_version' => Cache::get('center_sync_version', '0'),
+            'events'       => $events,
+        ]);
+    }
 }

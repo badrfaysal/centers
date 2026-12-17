@@ -155,71 +155,58 @@
     <!-- ==================== تبويب 0: جدول وكالندر مواعيد جلسات طفلي (Interactive Visual Calendar) ==================== -->
     <div x-show="activeTab === 'calendar'" class="space-y-6">
         
-        <!-- رصيد الجلسات المدفوعة مسبقاً لولي الأمر -->
-        @if(isset($prepaidSessionsCount) && $prepaidSessionsCount > 0)
-        <div class="rounded-2xl px-5 py-3.5 bg-emerald-50 border border-emerald-200 text-emerald-900 flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
-            <div class="flex items-center gap-2.5">
-                <span class="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center"><i class="fa-solid fa-wallet"></i></span>
-                <div>
-                    <div class="font-black text-sm">رصيدك المدفوع مسبقاً: {{ $prepaidSessionsCount }} {{ $prepaidSessionsCount == 1 ? 'جلسة متاحة' : 'جلسات متاحة' }}</div>
-                    <div class="text-[11px] font-semibold text-emerald-700">تُخصم الجلسة من رصيدك فقط بعد تسجيل الأخصائي للحضور الفعلي.</div>
+        <!-- رصيد الجلسات المدفوعة مسبقاً لولي الأمر (يتحدث لحظياً بدون ريفريش) -->
+        <template x-if="prepaidSessionsCount > 0">
+            <div class="rounded-2xl px-5 py-3.5 bg-emerald-50 border border-emerald-200 text-emerald-900 flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+                <div class="flex items-center gap-2.5">
+                    <span class="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center"><i class="fa-solid fa-wallet"></i></span>
+                    <div>
+                        <div class="font-black text-sm" x-text="'رصيدك المدفوع مسبقاً: ' + prepaidSessionsCount + (prepaidSessionsCount == 1 ? ' جلسة متاحة' : ' جلسات متاحة')"></div>
+                        <div class="text-[11px] font-semibold text-emerald-700">تُخصم الجلسة من رصيدك فقط بعد تسجيل الأخصائي للحضور الفعلي.</div>
+                    </div>
                 </div>
             </div>
-        </div>
-        @endif
+        </template>
 
-        <!-- الجلسة القادمة المميزة إن وجدت -->
-        @php
-            $nextSession = $schedules
-                ->where('attendance_status', 'pending')
-                ->where('status', 'scheduled')
-                ->where('session_date', '>=', now()->toDateString())
-                ->sortBy(function($s) {
-                    return $s->session_date->format('Y-m-d') . ' ' . $s->start_time;
-                })
-                ->first();
-        @endphp
-
-        @if($nextSession)
-        <div class="rounded-3xl p-6 md:p-8 bg-gradient-to-r from-amber-500/10 via-teal-500/10 to-emerald-500/5 border-2 border-amber-300 shadow-sm space-y-4">
-            <div class="flex items-center justify-between">
-                <div class="flex items-center gap-2 text-amber-900 font-black text-xs uppercase tracking-wider">
-                    <span class="relative flex h-3 w-3">
-                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                        <span class="relative inline-flex rounded-full h-3 w-3 bg-amber-500"></span>
-                    </span>
-                    <span>الجلسة القادمة للبطل ({{ $child->name }}):</span>
-                </div>
-                <span class="px-3 py-1 rounded-full text-xs font-black bg-amber-500 text-white shadow-xs">
-                    {{ $nextSession->day_name_arabic }} {{ $nextSession->session_date->format('Y-m-d') }}
-                </span>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-                <div class="p-4 rounded-2xl bg-white border border-amber-200 shadow-2xs space-y-1">
-                    <span class="text-[10px] text-slate-400 font-bold block">الوقت المحدد:</span>
-                    <p class="font-black text-base text-slate-900 font-mono">{{ $nextSession->formatted_time_range }}</p>
+        <!-- الجلسة القادمة المميزة إن وجدت (تتحدث لحظياً بدون ريفريش فور الحجز من الكالندر) -->
+        <template x-if="nextUpcomingSession">
+            <div class="rounded-3xl p-6 md:p-8 bg-gradient-to-r from-amber-500/10 via-teal-500/10 to-emerald-500/5 border-2 border-amber-300 shadow-sm space-y-4">
+                <div class="flex items-center justify-between flex-wrap gap-2">
+                    <div class="flex items-center gap-2 text-amber-900 font-black text-xs uppercase tracking-wider">
+                        <span class="relative flex h-3 w-3">
+                            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                            <span class="relative inline-flex rounded-full h-3 w-3 bg-amber-500"></span>
+                        </span>
+                        <span>الجلسة القادمة للبطل ({{ $child->name }}):</span>
+                    </div>
+                    <span class="px-3 py-1 rounded-full text-xs font-black bg-amber-500 text-white shadow-xs"
+                          x-text="(nextUpcomingSession.day_name_arabic || '') + ' ' + nextUpcomingSession.session_date"></span>
                 </div>
 
-                <div class="p-4 rounded-2xl bg-white border border-amber-200 shadow-2xs space-y-1">
-                    <span class="text-[10px] text-slate-400 font-bold block">الأخصائي المعالج:</span>
-                    <p class="font-black text-sm text-slate-900">{{ $nextSession->specialist_name }}</p>
-                    <p class="text-[10px] text-teal-700 font-bold">{{ $nextSession->room_name }}</p>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                    <div class="p-4 rounded-2xl bg-white border border-amber-200 shadow-2xs space-y-1">
+                        <span class="text-[10px] text-slate-400 font-bold block">الوقت المحدد:</span>
+                        <p class="font-black text-base text-slate-900 font-mono" x-text="nextUpcomingSession.formatted_time_range"></p>
+                    </div>
+
+                    <div class="p-4 rounded-2xl bg-white border border-amber-200 shadow-2xs space-y-1">
+                        <span class="text-[10px] text-slate-400 font-bold block">الأخصائي المعالج:</span>
+                        <p class="font-black text-sm text-slate-900" x-text="nextUpcomingSession.specialist_name"></p>
+                        <p class="text-[10px] text-teal-700 font-bold" x-text="nextUpcomingSession.room_name"></p>
+                    </div>
+
+                    <div class="p-4 rounded-2xl bg-white border border-amber-200 shadow-2xs space-y-1">
+                        <span class="text-[10px] text-slate-400 font-bold block">نوع الجلسة:</span>
+                        <p class="font-bold text-xs text-slate-800" x-text="nextUpcomingSession.session_title"></p>
+                    </div>
                 </div>
 
-                <div class="p-4 rounded-2xl bg-white border border-amber-200 shadow-2xs space-y-1">
-                    <span class="text-[10px] text-slate-400 font-bold block">نوع الجلسة:</span>
-                    <p class="font-bold text-xs text-slate-800">{{ $nextSession->session_title }}</p>
+                <div x-show="nextUpcomingSession.notes" class="p-3 bg-white/80 rounded-2xl border border-amber-200 text-xs text-slate-600">
+                    <span class="font-bold text-slate-800">توجيهات الأخصائي:</span>
+                    <span x-text="nextUpcomingSession.notes"></span>
                 </div>
             </div>
-
-            @if($nextSession->notes)
-            <div class="p-3 bg-white/80 rounded-2xl border border-amber-200 text-xs text-slate-600">
-                <span class="font-bold text-slate-800">توجيهات الأخصائي:</span> {{ $nextSession->notes }}
-            </div>
-            @endif
-        </div>
-        @endif
+        </template>
 
         <!-- صندوق الكالندر الشهري التفاعلي لولي الأمر -->
         <div class="bg-white rounded-3xl p-6 md:p-8 border border-slate-100 shadow-sm space-y-6">
@@ -561,7 +548,7 @@
         <div class="bg-white rounded-3xl p-6 md:p-8 border border-slate-100 shadow-sm space-y-6">
             <h3 class="font-black text-lg text-slate-800">إرسال ملاحظة أو رسالة للأخصائي أو إدارة المركز</h3>
             
-            <form action="{{ route('parent.message.store') }}" method="POST" class="space-y-4 text-xs font-medium">
+            <form action="{{ route('parent.message.store') }}" method="POST" class="space-y-4 text-xs font-medium" x-data="{ targetType: 'specialist' }">
                 @csrf
                 <input type="hidden" name="child_id" value="{{ $child->id }}">
                 <input type="hidden" name="parent_name" value="{{ $child->parent_name }}">
@@ -569,13 +556,24 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label class="block font-bold text-slate-700 mb-1.5">الجهة المستلمة:</label>
-                        <select name="recipient_type" required class="w-full p-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:bg-white font-bold">
-                            <option value="specialist">الأخصائي المعالج ({{ $child->main_specialist ?? 'غير محدد' }})</option>
+                        <select name="recipient_type" x-model="targetType" required class="w-full p-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:bg-white font-bold">
+                            <option value="specialist">الأخصائي المعالج ({{ $child->main_specialist ?? 'اختر الأخصائي' }})</option>
                             <option value="center">إدارة المركز العامة والاستقبال</option>
                         </select>
                     </div>
 
-                    <div>
+                    <div x-show="targetType === 'specialist'" x-transition>
+                        <label class="block font-bold text-slate-700 mb-1.5">اختيار الأخصائي:</label>
+                        <select name="specialist_id" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:bg-white font-bold">
+                            @foreach(($availableSpecialists ?? collect()) as $specOpt)
+                                <option value="{{ $specOpt->id }}" {{ ($child->main_specialist && trim($child->main_specialist) === trim($specOpt->name)) ? 'selected' : '' }}>
+                                    {{ $specOpt->name }}@if($specOpt->specialization) — {{ $specOpt->specialization }}@endif
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div :class="targetType === 'specialist' ? 'sm:col-span-2' : ''">
                         <label class="block font-bold text-slate-700 mb-1.5">عنوان الرسالة / الموضوع:</label>
                         <input type="text" name="subject" placeholder="مثال: ملاحظة على نطق حرف الراء بالمنزل..." class="w-full p-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:bg-white font-bold">
                     </div>
@@ -951,14 +949,53 @@ function parentPortalCalendarApp() {
         dayNames: ['السبت', 'الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'],
         
         allSessions: {!! json_encode($calendarEvents) !!},
+        prepaidSessionsCount: {{ (int) ($prepaidSessionsCount ?? 0) }},
 
         blankDays: [],
         daysInMonth: [],
         detailModalOpen: false,
         selectedSession: null,
 
+        get nextUpcomingSession() {
+            const d = new Date();
+            const todayStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            const upcoming = this.allSessions
+                .filter(s => s.attendance_status === 'pending' && s.status === 'scheduled' && s.session_date >= todayStr)
+                .sort((a, b) => (a.session_date + ' ' + (a.start_time || '')).localeCompare(b.session_date + ' ' + (b.start_time || '')));
+            return upcoming.length ? upcoming[0] : null;
+        },
+
         init() {
             this.calculateCalendar();
+            window.addEventListener('tk-live-sync', () => this.refreshLiveSessions());
+        },
+
+        async refreshLiveSessions() {
+            try {
+                const res = await fetch('/api/schedules/live?scope=parent&child_id=' + encodeURIComponent(this.selectedChildId || ''), {
+                    headers: { 'Accept': 'application/json' },
+                    cache: 'no-store'
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                if (typeof data.prepaid_sessions === 'number') {
+                    this.prepaidSessionsCount = data.prepaid_sessions;
+                }
+                if (Array.isArray(data.events)) {
+                    const prevIds = new Set(this.allSessions.map(s => s.id));
+                    const added = data.events.filter(s => !prevIds.has(s.id));
+                    this.allSessions = data.events;
+                    if (this.selectedSession) {
+                        const fresh = this.allSessions.find(s => s.id === this.selectedSession.id);
+                        if (fresh) this.selectedSession = fresh;
+                    }
+                    if (added.length > 0 && window.tkIslandToast) {
+                        const newest = added[added.length - 1];
+                        if (window.TkSoundEngine) window.TkSoundEngine.play('message');
+                        window.tkIslandToast('sky', 'تم حجز موعد جلسة جديد لطفلك!', (newest.session_date || '') + ' • ' + (newest.formatted_time_range || ''));
+                    }
+                }
+            } catch (e) {}
         },
 
         calculateCalendar() {

@@ -904,6 +904,7 @@ function masterCalendarApp() {
         
         init() {
             this.calculateCalendar();
+            window.addEventListener('tk-live-sync', () => this.refreshLiveSessions());
             
             const urlParams = new URLSearchParams(window.location.search);
             const replaceSessionId = urlParams.get('replace_session_id');
@@ -953,6 +954,26 @@ function masterCalendarApp() {
                 const newUrl = window.location.pathname + (urlParams.toString() ? '?' + urlParams.toString() : '');
                 window.history.replaceState({}, '', newUrl);
             }
+        },
+
+        async refreshLiveSessions() {
+            try {
+                const res = await fetch('/api/schedules/live?scope=admin', {
+                    headers: { 'Accept': 'application/json' },
+                    cache: 'no-store'
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                if (!Array.isArray(data.events)) return;
+                this.allSessions = data.events;
+                if (this.selectedSession) {
+                    const fresh = this.allSessions.find(s => s.id === this.selectedSession.id);
+                    if (fresh) this.selectedSession = fresh;
+                }
+                if (this.dayModalOpen && this.selectedDayStr) {
+                    this.daySessions = this.allSessions.filter(s => s.session_date === this.selectedDayStr);
+                }
+            } catch (e) {}
         },
 
         calculateCalendar() {

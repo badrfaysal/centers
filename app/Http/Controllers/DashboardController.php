@@ -301,26 +301,52 @@ class DashboardController extends Controller
 
         // ==================== ADMIN / RECEPTION ====================
         if (in_array($user->role, ['admin', 'user'], true)) {
-            // 1. Specialist Ready Alerts (kept alive 5 minutes unless acknowledged)
+            $activeSpecialists = Specialist::where('status', 'active')
+                ->orderBy('name')
+                ->get(['id', 'name', 'specialization'])
+                ->map(fn ($sp) => [
+                    'id'             => $sp->id,
+                    'name'           => $sp->name,
+                    'specialization' => $sp->specialization ?: 'أخصائي',
+                ])->values()->all();
+
+            // 1. Specialist Ready Alerts (kept alive 5 minutes unless acknowledged) — Full-Screen Takeover + Loud Looping Alarm!
             $readyAlerts = Cache::get('specialist_ready_alerts', []);
             $freshReady = [];
             foreach ($readyAlerts as $alert) {
                 if (time() - ($alert['timestamp'] ?? 0) < 300) {
                     $freshReady[] = $alert;
+                    $specName = $alert['specialist_name'] ?? 'أخصائي';
+                    // Check next waiting/scheduled child for this specialist today
+                    $nextSess = SessionSchedule::with('child:id,name')
+                        ->whereDate('session_date', today())
+                        ->where('status', 'scheduled')
+                        ->where('attendance_status', 'pending')
+                        ->where('specialist_name', $specName)
+                        ->orderBy('start_time')
+                        ->first();
+                    $nextChildTxt = $nextSess && $nextSess->child
+                        ? ($nextSess->child->name . ' (' . substr((string) $nextSess->start_time, 0, 5) . ' — ' . $nextSess->room_name . ')')
+                        : 'توجيه الطفل التالي للقاعة';
+
                     $items[] = [
-                        'id'         => $alert['id'],
-                        'kind'       => 'specialist_ready',
-                        'sound'      => 'ready',
-                        'tone'       => 'mint',
-                        'badge'      => 'جاهزية أخصائي',
-                        'title'      => 'الأخصائي جاهز لاستقبال الطفل!',
-                        'subtitle'   => $alert['specialist_name'] ?? 'أخصائي',
-                        'body'       => 'الأخصائي ' . ($alert['specialist_name'] ?? '') . ' جاهز الآن لدخول الطفل التالي للقاعة.',
-                        'sender'     => $alert['specialist_name'] ?? '',
-                        'child_name' => 'توجيه القاعة',
-                        'time'       => 'الآن',
-                        'actions'    => [
-                            ['label' => 'قائمة الانتظار', 'url' => route('waitlists.index'), 'style' => 'primary'],
+                        'id'          => $alert['id'],
+                        'kind'        => 'specialist_ready',
+                        'sound'       => 'ready',
+                        'tone'        => 'mint',
+                        'takeover'    => true,
+                        'loop_sound'  => true,
+                        'priority'    => 95,
+                        'badge'       => 'جاهزية أخصائي — نداء عاجل',
+                        'title'       => 'الأخصائي جاهز لاستقبال الطفل!',
+                        'subtitle'    => $specName,
+                        'body'        => "الأخصائي ({$specName}) أعلن جاهزيته الآن لاستقبال الطفل التالي في القاعة." . ($nextSess && $nextSess->child ? "\nالطفل التالي المجدول: {$nextChildTxt}" : ''),
+                        'sender'      => $specName,
+                        'child_name'  => $nextChildTxt,
+                        'time'        => 'الآن',
+                        'actions'     => [
+                            ['label' => 'فتح قائمة الانتظار', 'url' => route('waitlists.index'), 'style' => 'primary'],
+                            ['label' => 'فتح الكالندر', 'url' => route('calendar.index'), 'style' => 'amber'],
                         ],
                     ];
                 }
@@ -404,8 +430,11 @@ class DashboardController extends Controller
                 ->get();
 
             foreach ($urgentMsgs as $msg) {
-                $items[] = $this->formatParentMessageNotification($msg, false);
+                $items[] = $this->formatParentMessageNotification($msg, false, $activeSpecialists);
             }
+
+            // Sort highest priority first (Apologies & Specialist Ready jump straight to the front!)
+            usort($items, fn ($a, $b) => ($b['priority'] ?? 10) <=> ($a['priority'] ?? 10));
         }
 
         // ==================== SPECIALIST ====================
@@ -492,7 +521,10 @@ class DashboardController extends Controller
                         'kind'       => $isApol ? 'apology_spec_session' : 'center_notice',
                         'sound'      => $isApol ? 'apology' : 'message',
                         'tone'       => $isApol ? 'coral' : 'sky',
-                        'badge'      => $isApol ? 'تنبيه موعد' : 'إشعار المركز',
+                        'takeover'   => $isApol,
+                        'loop_sound' => $isApol,
+                        'priority'   => $isApol ? 95 : 40,
+                        'badge'      => $isApol ? 'تنبيه عاجل بخصوص الموعد' : 'إشعار المركز',
                         'title'      => $msg->subject ?: 'إشعار جديد من المركز',
                         'subtitle'   => $msg->child ? $msg->child->name : '',
                         'body'       => $msg->message,
@@ -537,13 +569,22 @@ class DashboardController extends Controller
             }
         }
 
-        return response()->json(['notifications' => $items]);
+        $liveFingerprint = Cache::get('center_sync_version', '0')
+            . ':' . SessionSchedule::count()
+            . ':' . ((string) SessionSchedule::max('updated_at'))
+            . ':' . Invoice::count()
+            . ':' . ((string) Invoice::max('updated_at'));
+
+        return response()->json([
+            'sync_version'  => $liveFingerprint,
+            'notifications' => $items,
+        ]);
     }
 
     /**
-     * Format a ParentMessage into a structured Dynamic Island item.
+     * Format a ParentMessage into a structured Dynamic Island / Full-Screen Takeover item.
      */
-    private function formatParentMessageNotification(ParentMessage $msg, bool $isSpecialistViewer): array
+    private function formatParentMessageNotification(ParentMessage $msg, bool $isSpecialistViewer, array $activeSpecialists = []): array
     {
         $subject = (string) ($msg->subject ?? '');
         $isDayApology = str_contains($subject, 'اعتذار طارئ عن يوم عمل');
@@ -552,13 +593,17 @@ class DashboardController extends Controller
         $isPostponeNotice = str_contains($subject, 'تأجيل جلسة') || str_contains($subject, 'نقل موعد جلسة') || str_contains($subject, 'حفظ رصيد');
         $isParentApology = !$isDayApology && !$isSpecSessionApology && !$isRefundNotice && !$isPostponeNotice && str_contains($subject, 'اعتذار');
 
+        $sched = $msg->sessionSchedule;
         $sessionId = $msg->session_schedule_id;
-        if (!$sessionId && ($isSpecSessionApology || $isParentApology)) {
-            $latestCancelled = SessionSchedule::where('child_id', $msg->child_id)
+        if (!$sched && $sessionId) {
+            $sched = SessionSchedule::find($sessionId);
+        }
+        if (!$sched && ($isSpecSessionApology || $isParentApology)) {
+            $sched = SessionSchedule::where('child_id', $msg->child_id)
                 ->where('status', 'cancelled')
                 ->latest('updated_at')
                 ->first();
-            $sessionId = $latestCancelled?->id;
+            $sessionId = $sched?->id;
         }
 
         $actions = [];
@@ -607,20 +652,54 @@ class DashboardController extends Controller
             : ($isPostponeNotice ? 'تأجيل / رصيد محفوظ'
             : ($isParentApology ? 'اعتذار ولي أمر' : 'ملاحظة عاجلة'))));
 
+        $isTakeover = $isDayApology || $isSpecSessionApology || $isParentApology;
+        $priority = $isSpecSessionApology ? 100
+            : ($isDayApology ? 99
+            : ($isParentApology ? 90
+            : ($isRefundNotice ? 80 : 40)));
+
+        $altSpecs = [];
+        if (!$isSpecialistViewer && $isSpecSessionApology && $sessionId && !empty($activeSpecialists)) {
+            $apologizingSpecName = $sched?->specialist_name ?? '';
+            $apologizingSpecId = $sched?->specialist_id ?? $msg->specialist_id;
+            $altSpecs = array_values(array_filter($activeSpecialists, function ($sp) use ($apologizingSpecId, $apologizingSpecName) {
+                if ($apologizingSpecId && (int) $sp['id'] === (int) $apologizingSpecId) {
+                    return false;
+                }
+                if ($apologizingSpecName && trim($sp['name']) === trim($apologizingSpecName)) {
+                    return false;
+                }
+                return true;
+            }));
+        }
+
         return [
-            'id'         => 'msg_' . $msg->id,
-            'kind'       => $kind,
-            'sound'      => $isApology ? 'apology' : 'message',
-            'tone'       => $isApology ? 'coral' : ($isPostponeNotice ? 'sky' : 'amber'),
-            'badge'      => $badge,
-            'title'      => $subject ?: 'ملاحظة عاجلة',
-            'subtitle'   => $msg->child ? ('الطفل: ' . $msg->child->name) : ($msg->parent_name ?: ''),
-            'body'       => $msg->message,
-            'sender'     => $msg->parent_name,
-            'child_name' => $msg->child ? $msg->child->name : '',
-            'session_id' => $sessionId,
-            'time'       => $msg->created_at ? $msg->created_at->diffForHumans() : 'الآن',
-            'actions'    => $actions,
+            'id'                      => 'msg_' . $msg->id,
+            'msg_id'                  => $msg->id,
+            'kind'                    => $kind,
+            'sound'                   => $isApology ? 'apology' : 'message',
+            'tone'                    => $isApology ? 'coral' : ($isPostponeNotice ? 'sky' : 'amber'),
+            'takeover'                => $isTakeover,
+            'loop_sound'              => $isTakeover,
+            'priority'                => $priority,
+            'badge'                   => $badge,
+            'title'                   => $subject ?: 'ملاحظة عاجلة',
+            'subtitle'                => $msg->child ? ('الطفل: ' . $msg->child->name) : ($msg->parent_name ?: ''),
+            'body'                    => $msg->message,
+            'sender'                  => $msg->parent_name,
+            'child_name'              => $msg->child ? $msg->child->name : '',
+            'session_id'              => $sessionId,
+            'session_meta'            => $sched ? [
+                'date'       => $sched->session_date ? $sched->session_date->format('Y-m-d') : '',
+                'time'       => $sched->formatted_time_range,
+                'room'       => $sched->room_name,
+                'specialist' => $sched->specialist_name,
+                'title'      => $sched->session_title,
+            ] : null,
+            'can_quick_reassign'      => !$isSpecialistViewer && $isSpecSessionApology && !empty($sessionId) && !empty($altSpecs),
+            'alternative_specialists' => $altSpecs,
+            'time'                    => $msg->created_at ? $msg->created_at->diffForHumans() : 'الآن',
+            'actions'                 => $actions,
         ];
     }
 
@@ -688,6 +767,7 @@ class DashboardController extends Controller
                 'timestamp'       => time(),
             ];
             Cache::put('specialist_ready_alerts', array_slice($alerts, -15), 600);
+            Cache::put('center_sync_version', (string) round(microtime(true) * 1000), 86400);
             return response()->json(['status' => 'success']);
         }
         return response()->json(['status' => 'error'], 403);
